@@ -77,7 +77,7 @@ public partial class GameUI
         int shells = pc.ShellTotal;
         bool emitters = pc.TurretSlots > 0;
         const float Inner = 13f, Outer = 39f;
-        int rings = shells + (emitters ? 1 : 0);
+        int rings = shells;   // (a Radiant's emitters are its inner orbital)
         float step = rings > 1 ? (Outer - Inner) / (rings - 1) : 0f;
 
         FillCircle(p, c, 5f, WithAlpha(Color.Lerp(new Color(1f, 0.85f, 0.5f), gold, noble), 0.9f));   // the nucleus
@@ -91,7 +91,7 @@ public partial class GameUI
             DrawSlots(p, c, r, pc.TurretSlots, pc.TurretCount, rc, 3f, ut * 0.6f);
             ring++;
         }
-        for (int s = 0; s < shells; s++, ring++)
+        for (int s = emitters ? 1 : 0; s < shells; s++, ring++)
         {
             float r = rings > 1 ? Inner + step * ring : (Inner + Outer) * 0.5f;
             Color sc = pc.ShellColor(s);

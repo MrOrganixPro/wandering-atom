@@ -19,7 +19,7 @@ public enum LabPerk
     // The Discoveries root: Rare Finds and Mutations grow out of it.
     ProbabilityAmplitude,
     // The last three characters' own upgrades.
-    ConductSuper, ConductPlating, HalogenHunter, HalogenCorrosion, AlkaliViolent, AlkaliBoomerang,
+    ConductSuper, ConductPlating, HalogenReactivity, HalogenElectronegativity, AlkaliViolent, AlkaliBoomerang,
 }
 
 /// <summary>
@@ -66,8 +66,8 @@ public static class Lab
         new[] { 10 },                  // ProbabilityAmplitude
         new[] { 30 },                  // ConductSuper
         new[] { 30 },                  // ConductPlating
-        new[] { 30 },                  // HalogenHunter
-        new[] { 30 },                  // HalogenCorrosion
+        new[] { 30 },                  // HalogenReactivity
+        new[] { 30 },                  // HalogenElectronegativity
         new[] { 30 },                  // AlkaliViolent
         new[] { 30 },                  // AlkaliBoomerang
     };
@@ -153,6 +153,34 @@ public static class Lab
     }
 
     public static void DevSetData(int data) => Data = data;   // saves
+
+    // ---- research that no longer exists
+
+    /// <summary>Perks taken out of the Lab, by the name they were saved under, with their level costs.</summary>
+    static readonly (string name, int[] costs)[] Retired =
+    {
+        ("HalogenHunter", new[] { 30 }),      // Radical Hunter: replaced by Increased Reactivity
+        ("HalogenCorrosion", new[] { 30 }),   // Corrosion: replaced by Electronegativity
+    };
+
+    /// <summary>
+    /// Gives back the Research Data spent on perks that were taken out, and forgets them (once:
+    /// their saved levels are deleted). Called as the game starts.
+    /// </summary>
+    public static void RefundRetired()
+    {
+        int refund = 0;
+        foreach (var (name, costs) in Retired)
+        {
+            string key = LevelPrefix + name;
+            int level = Mathf.Clamp(PlayerPrefs.GetInt(key, 0), 0, costs.Length);
+            for (int i = 0; i < level; i++) refund += costs[i];
+            PlayerPrefs.DeleteKey(key);
+        }
+        if (refund <= 0) return;
+        Data += refund;   // saves
+        Debug.Log("Lab: refunded " + refund + " Research Data for research that was taken out.");
+    }
     public static void DevClearRecord() { PlayerPrefs.DeleteKey(RecordKey); PlayerPrefs.Save(); }
 
     // ------------------------------------------------------------- perks
@@ -212,8 +240,8 @@ public static class Lab
             case LabPerk.RadiantWaves: return FromRadiant;
             case LabPerk.ConductSuper:
             case LabPerk.ConductPlating: return FromConductive;
-            case LabPerk.HalogenHunter:
-            case LabPerk.HalogenCorrosion: return FromHalogen;
+            case LabPerk.HalogenReactivity:
+            case LabPerk.HalogenElectronegativity: return FromHalogen;
             case LabPerk.AlkaliViolent:
             case LabPerk.AlkaliBoomerang: return FromAlkali;
             default: return NoParents;   // Stability, Research, ProbabilityAmplitude

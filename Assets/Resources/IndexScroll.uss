@@ -1,0 +1,50 @@
+/* The Index's scrolling list (GameUI.Index): a thin, quiet scrollbar instead of Unity's default
+   one. No arrow buttons; a faint rounded track with a soft handle that turns gold under the
+   pointer. Scoped by the .index-scroll class, so nothing else is affected. */
+
+.index-scroll .unity-scroller--vertical {
+    width: 10px;
+    min-width: 10px;
+    margin-left: 8px;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.index-scroll .unity-scroller--vertical > .unity-scroller__low-button,
+.index-scroll .unity-scroller--vertical > .unity-scroller__high-button {
+    display: none;
+}
+
+.index-scroll .unity-scroller--vertical > .unity-scroller__slider {
+    margin: 0;
+    padding: 0;
+    flex-grow: 1;
+}
+
+.index-scroll .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__tracker {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-width: 0;
+    border-radius: 5px;
+    margin: 0;
+}
+
+.index-scroll .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__dragger {
+    background-color: rgba(255, 255, 255, 0.28);
+    border-width: 0;
+    border-radius: 5px;
+    margin: 0;
+    left: 1px;
+    width: 8px;
+}
+
+.index-scroll .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__dragger:hover {
+    background-color: rgba(255, 209, 77, 0.75);
+}
+
+.index-scroll .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__dragger:active {
+    background-color: rgba(255, 209, 77, 0.95);
+}
+
+.index-scroll .unity-scroller--vertical > .unity-scroller__slider .unity-base-slider__dragger-border {
+    display: none;
+}

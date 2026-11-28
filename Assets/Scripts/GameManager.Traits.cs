@@ -34,23 +34,25 @@ public partial class GameManager
     public float halogenSnatchPerUpgrade = 0.4f;
     public int maxHalogenUpgrades = 3;
     [Tooltip("Alkali: how far the thrown electron can be aimed (world units).")]
-    public float alkaliThrowRange = 7f;
+    public float alkaliThrowRange = 6f;
     public float alkaliThrowSpeed = 26f;
     [Tooltip("Alkali: enemies this close to the electron's path are destroyed.")]
     public float alkaliPathRadius = 0.7f;
     public float alkaliBlastRadius = 2.2f;
     [Tooltip("Alkali: seconds between throws (before Quick Recovery).")]
-    public float alkaliCooldown = 2.5f;
-    [Tooltip("Alkali Quick Recovery: seconds taken off the cooldown per upgrade (3 of them bring 2.5 s down to 1 s).")]
+    public float alkaliCooldown = 3f;
+    [Tooltip("Alkali Quick Recovery: seconds taken off the cooldown per upgrade (3 of them bring 3 s down to 1.5 s).")]
     public float alkaliCooldownPerUpgrade = 0.5f;
     [Tooltip("Alkali: speed dust and black holes are pushed away at.")]
     public float alkaliHazardSpeed = 18f;
     [Tooltip("Alkali Bigger Blast: blast radius added per upgrade.")]
     public float alkaliBlastPerUpgrade = 0.6f;
-    [Tooltip("Alkali Longer Throw: throw range added per upgrade.")]
-    public float alkaliRangePerUpgrade = 2f;
-    [Tooltip("Alkali Wider Path: path radius added per upgrade.")]
-    public float alkaliPathPerUpgrade = 0.25f;
+    [Tooltip("Alkali Longer Throw: throw range added per upgrade (3 of them bring 6 up to 9).")]
+    public float alkaliRangePerUpgrade = 1f;
+    [Tooltip("Alkali: a throw exploding right next to the atom launches it away, strongest point-blank and nothing at "
+           + "the blast's edge (a share of top speed, like the Emergency Booster's kick). Deliberately not explained "
+           + "anywhere in the game: a trick for players to find.")]
+    public float alkaliSelfPush = 0.45f;
     public int maxAlkaliUpgrades = 3;
 
     [Header("Conductive (character)")]
@@ -71,12 +73,6 @@ public partial class GameManager
     [Header("Character Lab upgrades")]
     [Tooltip("Lab Electroplating: chance an enemy destroyed by a zap drops an electron.")]
     [Range(0f, 1f)] public float platingChance = 0.3f;
-    [Tooltip("Lab Radical Hunter: how fast free radicals turn toward a halogen (deg/s).")]
-    public float radicalHuntTurnRate = 40f;
-    [Tooltip("Lab Corrosion: enemy speed inside a halogen's electron cloud (fraction).")]
-    [Range(0f, 1f)] public float corrosionSlow = 0.55f;
-    [Tooltip("Lab Corrosion: reaches this far past the outermost electrons.")]
-    public float corrosionMargin = 0.8f;
     [Tooltip("Lab Violent Reaction: seconds the alkali blast keeps burning.")]
     public float alkaliFireTime = 1f;
 
@@ -100,7 +96,7 @@ public partial class GameManager
 
     int upgHopRange, upgHopCount, upgChargeRate;
     int upgHalogenPull, upgHalogenGrasp, upgHalogenSnatch;
-    int upgAlkaliBlast, upgAlkaliRange, upgAlkaliPath, upgAlkaliReload;
+    int upgAlkaliBlast, upgAlkaliRange, upgAlkaliReload;
     bool wasNobleForm;
     ElementTrait lastTrait;
     float nobleLinger, proclaimTimer;
@@ -112,7 +108,8 @@ public partial class GameManager
 
     /// <summary>
     /// The element power active right now: only for the Halogen / Alkali Metal character, and only
-    /// while the electron count is a member of that group.
+    /// while the electron count is a member of that group (Lab Increased Reactivity: a halogen's
+    /// also counts one electron short of one).
     /// </summary>
     public ElementTrait Trait
     {
@@ -121,7 +118,11 @@ public partial class GameManager
             if (pendulum == null || !pendulum.IsAlive) return ElementTrait.None;
             ElementTrait want = character == Character.Halogen ? ElementTrait.Halogen
                               : character == Character.Alkali ? ElementTrait.Alkali : ElementTrait.None;
-            return want != ElementTrait.None && TraitOf(pendulum.ElectronTotal) == want ? want : ElementTrait.None;
+            if (want == ElementTrait.None) return ElementTrait.None;
+            int n = pendulum.ElectronTotal;
+            if (TraitOf(n) == want) return want;
+            if (want == ElementTrait.Halogen && Lab.Has(LabPerk.HalogenReactivity) && TraitOf(n + 1) == ElementTrait.Halogen) return want;
+            return ElementTrait.None;
         }
     }
 
@@ -161,20 +162,10 @@ public partial class GameManager
         return true;
     }
 
-    /// <summary>Lab Radical Hunter: free radicals home in on a halogen (deg/s; 0 when off).</summary>
-    public float RadicalHuntTurnRate => IsHalogen && Lab.Has(LabPerk.HalogenHunter) ? radicalHuntTurnRate : 0f;
-
-    /// <summary>Lab Corrosion: speed multiplier for an enemy at p (inside a halogen's electron cloud: slowed).</summary>
-    public float CorrosionFactor(Vector2 p)
-    {
-        if (!IsHalogen || !Lab.Has(LabPerk.HalogenCorrosion)) return 1f;
-        float r = pendulum.ElectronCloudRadius + corrosionMargin;
-        return (p - pendulum.PivotPosition).sqrMagnitude < r * r ? corrosionSlow : 1f;
-    }
 
     public float AlkaliThrowRange => alkaliThrowRange + upgAlkaliRange * alkaliRangePerUpgrade;
     public float AlkaliBlastRadius => alkaliBlastRadius + upgAlkaliBlast * alkaliBlastPerUpgrade;
-    public float AlkaliPathRadius => alkaliPathRadius + upgAlkaliPath * alkaliPathPerUpgrade;
+    public float AlkaliPathRadius => alkaliPathRadius;
     public float AlkaliCooldownTime => Mathf.Max(0.2f, alkaliCooldown - upgAlkaliReload * alkaliCooldownPerUpgrade);
 
     // ------------------------------------------------------------- noble atom
@@ -240,7 +231,7 @@ public partial class GameManager
     {
         upgHopRange = upgHopCount = upgChargeRate = 0;
         upgHalogenPull = upgHalogenGrasp = upgHalogenSnatch = 0;
-        upgAlkaliBlast = upgAlkaliRange = upgAlkaliPath = upgAlkaliReload = 0;
+        upgAlkaliBlast = upgAlkaliRange = upgAlkaliReload = 0;
         wasNobleForm = false;
         lastTrait = ElementTrait.None;
         nobleLinger = proclaimTimer = 0f;
@@ -270,6 +261,9 @@ public partial class GameManager
         if (pendulum == null) return;
         // Alkali: the throwable electron stands out (none while it's away).
         pendulum.AlkaliHighlight = IsAlkali && !AlkaliShot.Out ? AlkaliColor : (Color?)null;
+        // Lab Electronegativity: while the halogen's power is on, every electron holds on once more.
+        // (Read from the electron count, not the game state, so pausing can't renew a spent bond.)
+        pendulum.HalogenBonds = Trait == ElementTrait.Halogen && Lab.Has(LabPerk.HalogenElectronegativity);
         // The first time ever a halogen / alkali metal power comes on, the game explains it.
         ElementTrait trait = Trait;
         if (trait != lastTrait)
@@ -295,7 +289,7 @@ public partial class GameManager
                 else
                 {
                     overcharged = true;
-                    Sfx.Play("charge", 0.5f);
+                    Sfx.Play("overcharge", 0.7f);   // a real electric zap (Resources/Sfx/overcharge_zap)
                     ParticleBursts.Burst(pendulum.PivotPosition, ConductiveColor, 20, 6f, 0.2f, 0.4f);
                 }
             }
@@ -577,6 +571,8 @@ public class AlkaliShot : MonoBehaviour
             Vector2 away = d.sqrMagnitude > 1e-4f ? d.normalized : dir;
             h.velocity = away * gm.alkaliHazardSpeed + h.velocity * 0.2f;
         }
+        var atom = PendulumController.Instance;   // a blast at point-blank range: a rocket jump
+        if (atom != null) atom.BlastPush(pos, r, gm.alkaliSelfPush);
         ShockRing.Spawn(pos, r, c);
         ParticleBursts.Burst(pos, c, 36, 9f, 0.3f, 0.55f);
         ParticleBursts.Burst(pos, Color.white, 14, 6f, 0.2f, 0.35f);

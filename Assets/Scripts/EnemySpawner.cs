@@ -311,7 +311,7 @@ public class EnemySpawner : MonoBehaviour
     [System.NonSerialized] public bool levelOnly;
 
     int ExtraElectrons => pendulumController == null || levelOnly ? 0
-        : Mathf.Max(0, pendulumController.BallCount + pendulumController.TurretCount - attractionFreeElectrons);
+        : Mathf.Max(0, pendulumController.BallCount - attractionFreeElectrons);   // (a Spaceship's emitters are electrons too)
 
     float AimedChance => Mathf.Min(Mathf.Max(aimedChance, attractionMaxAimedChance),
                                    aimedChance + attractionAimPerElectron * ExtraElectrons);

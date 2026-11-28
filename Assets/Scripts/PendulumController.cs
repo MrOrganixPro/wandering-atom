@@ -133,8 +133,6 @@ public class PendulumController : MonoBehaviour
     public Color boostColor = new Color(0.45f, 0.85f, 1f);
 
     [Header("Spaceship Turrets (character)")]
-    [Tooltip("Distance from the thruster's center to each turret.")]
-    public float turretArmLength = 0.62f;
     [Tooltip("Shots per second per turret, before Fire Rate upgrades.")]
     public float turretFireRate = 1.6f;
     [Tooltip("Targeting range (world units from the turret), before Turret Range upgrades.")]
@@ -142,22 +140,24 @@ public class PendulumController : MonoBehaviour
     public float turretBulletSpeed = 22f;
     [Tooltip("How fast the barrels swivel to aim (degrees per second).")]
     public float turretTurnSpeed = 900f;
-    [Tooltip("How fast the turret arms follow the thrust direction (degrees per second).")]
-    public float turretMountTurnSpeed = 540f;
     public Color turretColor = new Color(0.8f, 1f, 0.35f);
 
+    /// <summary>Spaceship: the emitter an inner-orbital electron carries (see AttachTurret).</summary>
     class Turret
     {
+        public Ball ball;
         public SpriteRenderer symbol;
-        public GameObject root;
+        public GameObject root;           // under the electron's bob, so it orbits with it
         public Transform mount, barrel;
         public SpriteRenderer tube, muzzle, hub, glow;
-        public float side, aim, cooldown, recoil, flash, appear;
+        public float aim, cooldown, recoil, flash, appear;
     }
 
     class Ball
     {
         public int shell, hp;
+        public Turret turret;      // Spaceship: an emitter riding on this electron (inner orbital)
+        public bool halogenBond;   // Lab Electronegativity: one more hit it can take while the halogen's power is on
         public float damageFlash;
         public float rockTimer;   // asteroid hit cooldown
         // Escaping: after surviving a hit it glides along its orbital out of what hit it
@@ -197,16 +197,16 @@ public class PendulumController : MonoBehaviour
     public int BallCount => balls.Count;
     public int ShellTotal => shellCapacities.Length;
     public int ShellCapacity(int s) => s >= 0 && s < shellCapacities.Length ? shellCapacities[s] : 0;
-    /// <summary>Everything orbs can fill: turret slots (Spaceship) plus every shell.</summary>
-    public int Capacity { get { int c = turretSlots; foreach (int x in shellCapacities) c += x; return c; } }
+    /// <summary>Everything orbs can fill: every shell (a Spaceship's emitters are its inner orbital's electrons).</summary>
+    public int Capacity { get { int c = 0; foreach (int x in shellCapacities) c += x; return c; } }
     public bool IsFull => ElectronTotal >= Capacity;
     /// <summary>Spaceship: turret slots (0 = no turrets) and how many are built.</summary>
-    public int TurretSlots => turretSlots;
-    public int TurretCount => turretCount;
+    public int TurretSlots => turretShell && shellCapacities.Length > 0 ? shellCapacities[0] : 0;
+    public int TurretCount { get { int n = 0; foreach (var b in balls) if (b.turret != null) n++; return n; } }
     /// <summary>Electrons away from the atom that still count as its own (the alkali metal's thrown one).</summary>
     public int HeldOut => heldOut;
     /// <summary>Every electron the atom has: orbiting, as emitters, and thrown out.</summary>
-    public int ElectronTotal => balls.Count + turretCount + heldOut;
+    public int ElectronTotal => balls.Count + heldOut;   // emitters are electrons too
 
     /// <summary>How far the electrons reach from the core: the outermost occupied energy level (plus an electron).</summary>
     public float ElectronCloudRadius
@@ -289,12 +289,9 @@ public class PendulumController : MonoBehaviour
     float repelTimer, boostTimer, boostMult = 1f;
     SpriteRenderer reachRing;
 
-    // Spaceship turrets (they replace the inner orbital).
-    readonly List<Turret> turrets = new List<Turret>();
-    Transform turretRig;
-    int turretSlots, turretCount;
-    int shellColorOffset;   // 1 while the inner orbital is replaced, so outer shells keep their colors
-    float fireRateMult = 1f, turretRangeBonus, rigAngle;
+    // Spaceship: the inner orbital's electrons carry emitters.
+    bool turretShell;
+    float fireRateMult = 1f, turretRangeBonus;
 
     void Awake()
     {
@@ -332,7 +329,7 @@ public class PendulumController : MonoBehaviour
     public Color ShellColor(int s)
     {
         if (shellColors == null || shellColors.Length == 0) return Pickup.OrbColor;
-        return shellColors[Mathf.Min(s + shellColorOffset, shellColors.Length - 1)];
+        return shellColors[Mathf.Min(s, shellColors.Length - 1)];
     }
 
     public int ShellCount(int s)
@@ -437,6 +434,8 @@ public class PendulumController : MonoBehaviour
         b.body = NewSprite("Body", b.bob, ProcSprites.Electron, c, 10, size);
         b.armor = NewSprite("Armor", b.bob, ProcSprites.Ring, Color.clear, 11, size * 1.45f);
         b.hp = Mathf.Max(1, ballMaxHits);
+        b.halogenBond = halogenBonds;
+        if (turretShell && shell == 0) AttachTurret(b, true);   // Spaceship: the inner orbital's electrons are emitters
 
         b.trail = b.bob.gameObject.AddComponent<TrailRenderer>();
         b.trail.time = 0.2f;
@@ -684,7 +683,6 @@ public class PendulumController : MonoBehaviour
             Debris.Spawn(b.pos, vel, ProcSprites.Electron, ShellColor(b.shell), size, Random.Range(1.3f, 1.9f));
         }
         ClearBalls(false);
-        ClearTurrets(true);
 
         for (int i = EnemyMover.All.Count - 1; i >= 0; i--) EnemyMover.All[i].Repel(c, 7f, 14f, 1f);
         foreach (var h in Hazard.All) h.Repel(c, 7f, 14f, asteroidRepelMass);
@@ -1089,6 +1087,14 @@ public class PendulumController : MonoBehaviour
                 b.armor.color = edge;
                 b.armor.transform.localScale = Vector3.one * size * 1.22f;
             }
+            else if (b.halogenBond)
+            {
+                // Electronegativity: a halogen-green ring while the extra bond is there.
+                Color ring = GameManager.HalogenColor;
+                ring.a = 0.5f + 0.15f * Mathf.Min(b.hp - 1, 3);
+                b.armor.color = ring;
+                b.armor.transform.localScale = Vector3.one * size * (1.4f + 0.1f * Mathf.Min(b.hp - 1, 3));
+            }
             else if (b.hp > 1)
             {
                 b.armor.color = new Color(1f, 1f, 1f, Mathf.Min(0.9f, 0.3f + 0.2f * (b.hp - 2)));
@@ -1207,11 +1213,6 @@ public class PendulumController : MonoBehaviour
     public bool AddBall()
     {
         if (!alive) return false;
-        if (turretCount < turretSlots)   // Spaceship: the inner orbital's slots are turrets
-        {
-            AddTurret(true);
-            return true;
-        }
         for (int s = 0; s < shellCapacities.Length; s++)
         {
             if (ShellCount(s) >= shellCapacities[s]) continue;
@@ -1292,6 +1293,11 @@ public class PendulumController : MonoBehaviour
             {
                 NobleBlock(b);
                 BeginEscape(b, from, r);
+                return ElectronHit.Survived;
+            }
+            if (!ignoreBinding && b.halogenBond)   // Lab Electronegativity: the halogen holds on once more
+            {
+                HalogenHold(b, from, r);
                 return ElectronHit.Survived;
             }
             if (ignoreBinding) b.hp = 0;
@@ -1377,6 +1383,52 @@ public class PendulumController : MonoBehaviour
     // ---------------------------------------------------------- hit reactions
 
     /// <summary>The thruster or a ball was hit: fire the unlocked Repel blast and Emergency Booster.</summary>
+    /// <summary>
+    /// Alkali: the atom's own throw exploding next to it shoves it away from the blast, by up to
+    /// 'strength' x top speed point-blank, fading to nothing at 'radius'. Never hurts it.
+    /// </summary>
+    public void BlastPush(Vector2 from, float radius, float strength)
+    {
+        if (!alive || ShakingApart || radius <= 0f) return;
+        Vector2 d = PivotPosition - from;
+        float dist = d.magnitude;
+        if (dist >= radius) return;
+        float k = 1f - dist / radius;
+        Vector2 dir = dist > 1e-3f ? d / dist
+                    : pivotVel.sqrMagnitude > 0.01f ? pivotVel.normalized : Vector2.up;
+        Vector2 old = pivotVel;
+        pivotVel = Vector2.ClampMagnitude(pivotVel + dir * maxPivotSpeed * strength * k, maxPivotSpeed * 1.5f);
+        CarryBalls(pivotVel - old);
+    }
+
+    bool halogenBonds;
+
+    /// <summary>
+    /// Lab Electronegativity, set by GameManager: true while the halogen's power is on. Turning on
+    /// gives every electron (and every one gained meanwhile) its extra bond; turning off takes the
+    /// unused ones back.
+    /// </summary>
+    public bool HalogenBonds
+    {
+        get => halogenBonds;
+        set
+        {
+            if (value == halogenBonds) return;
+            halogenBonds = value;
+            foreach (var b in balls) b.halogenBond = value;
+        }
+    }
+
+    /// <summary>Electronegativity holding an electron through a hit (spends its extra bond).</summary>
+    void HalogenHold(Ball b, Transform from, float r)
+    {
+        b.halogenBond = false;
+        b.damageFlash = 1f;
+        ParticleBursts.Burst(b.pos, GameManager.HalogenColor, 12, 4.5f, 0.2f, 0.4f);
+        Sfx.Play("block", 0.6f);
+        BeginEscape(b, from, r);
+    }
+
     void OnHitReaction()
     {
         if (!alive) return;
@@ -1528,6 +1580,7 @@ public class PendulumController : MonoBehaviour
             b.rockTimer = asteroidHitCooldown;
             hit = true;
             if (NobleBond > 0f) { NobleBlock(b); BeginEscape(b, source, r); continue; }   // Noble Atom: dust can't break the bond
+            if (b.halogenBond) { HalogenHold(b, source, r); continue; }                   // Lab Electronegativity
             if (--b.hp <= 0)
             {
                 if (GameManager.Instance != null) GameManager.Instance.TryConductiveZap(b.pos, null);
@@ -1698,7 +1751,6 @@ public class PendulumController : MonoBehaviour
         ParticleBursts.Burst(PivotPosition, podColor, 40, 10f, 0.35f, 1.1f);
         ParticleBursts.Burst(PivotPosition, driveColor, 20, 7f, 0.3f, 0.8f);
         ClearBalls(true);
-        ClearTurrets(true);
         pod.gameObject.SetActive(false);
     }
 
@@ -1720,63 +1772,33 @@ public class PendulumController : MonoBehaviour
         if (!hard) return;
         pivotVel = Vector2.zero;
         ClearBalls(false);
-        ClearTurrets(false);
     }
 
     // -------------------------------------------------------- spaceship turrets
 
     /// <summary>
-    /// Spaceship: replaces the inner orbital with 'slots' turrets (0 = back to normal).
-    /// Balls already in the inner orbital become turrets; the other balls move in one shell
-    /// index (call SetShellLayout with the inner shell removed right after).
+    /// Spaceship: the inner orbital's electrons are emitters (true) or plain electrons again
+    /// (false). An emitter is an electron like any other (it orbits, swings, can be hit, and is
+    /// protected by whatever protects electrons); it just carries an emitter that aims and fires.
+    /// Call it after SetShellLayout, which sets how many the inner orbital holds.
     /// </summary>
-    public void SetTurretSlots(int slots)
+    public void SetTurretShell(bool on)
     {
-        slots = Mathf.Max(0, slots);
-        if (slots == turretSlots) return;
-
-        if (turretSlots > 0)
+        if (on == turretShell) return;
+        turretShell = on;
+        foreach (var b in balls)
         {
-            // Back to normal: the outer balls move out again.
-            ClearTurrets(false);
-            foreach (var t in turrets) Destroy(t.root);
-            turrets.Clear();
-            foreach (var b in balls) b.shell++;
-            shellColorOffset = 0;
-            turretSlots = 0;
+            if (on && b.shell == 0 && b.turret == null) AttachTurret(b, true);
+            else if (!on && b.turret != null) DetachTurret(b);
         }
-        if (slots == 0) return;
-
-        int converted = 0;
-        for (int i = balls.Count - 1; i >= 0; i--)
-        {
-            if (balls[i].shell != 0) continue;
-            converted++;
-            ParticleBursts.Burst(balls[i].pos, ShellColor(0), 12, 5f, 0.25f, 0.5f);
-            Destroy(balls[i].root);
-            balls.RemoveAt(i);
-        }
-        foreach (var b in balls) b.shell--;
-        shellColorOffset = 1;
-
-        if (turretRig == null)
-        {
-            turretRig = new GameObject("Turrets").transform;
-            turretRig.SetParent(pod, false);
-        }
-        rigAngle = thruster.eulerAngles.z;
-        turretRig.localRotation = Quaternion.Euler(0f, 0f, rigAngle);
-        turretSlots = slots;
-        for (int i = 0; i < slots; i++) turrets.Add(BuildTurret(i, slots));
-        for (int i = 0; i < Mathf.Min(converted, slots); i++) AddTurret(true);
     }
 
-    /// <summary>Fire Rate (shots/s multiplier) and Turret Range (extra world units) upgrades.</summary>
     /// <summary>Angular Momentum: electrons orbit this many times faster (the hub drives them harder to match).</summary>
     public void SetSpinMultiplier(float multiplier) => spinMult = Mathf.Max(0.1f, multiplier);
     float spinMult = 1f;
     float SpinSpeedNow => spinSpeed * spinMult;
 
+    /// <summary>Fire Rate (shots/s multiplier) and Turret Range (extra world units) upgrades.</summary>
     public void ApplyTurretUpgrades(float fireRateMultiplier, float rangeBonus, bool waves = false)
     {
         fireRateMult = Mathf.Max(0.05f, fireRateMultiplier);
@@ -1791,90 +1813,60 @@ public class PendulumController : MonoBehaviour
     [Tooltip("Decay Waves: how fast a wave travels (world units per second).")]
     public float decayWaveSpeed = 11f;
 
-    Turret BuildTurret(int index, int count)
+    /// <summary>Puts an emitter on an electron: it takes the electron's place in the picture.</summary>
+    void AttachTurret(Ball b, bool effects)
     {
-        var t = new Turret();
-        t.side = 90f + index * 360f / count;   // 2 turrets: left and right of the thrust direction
-        Vector2 dir = new Vector2(Mathf.Cos(t.side * Mathf.Deg2Rad), Mathf.Sin(t.side * Mathf.Deg2Rad));
-        Color strand = new Color(turretColor.r, turretColor.g, turretColor.b, 0.35f);
-
-        t.root = new GameObject("Turret" + index);
-        t.root.transform.SetParent(turretRig, false);
-
-        // A faint glowing strand from the nucleus out to the emitter.
-        float inner = coreRadius * 0.6f;
-        var arm = NewSprite("Strand", t.root.transform, ProcSprites.Pixel, strand, 2, 1f);
-        arm.transform.localPosition = dir * (inner + turretArmLength) * 0.5f;
-        arm.transform.localRotation = Quaternion.Euler(0f, 0f, t.side);
-        arm.transform.localScale = new Vector3(turretArmLength - inner, 0.035f, 1f);
-
-        t.mount = new GameObject("Mount").transform;
-        t.mount.SetParent(t.root.transform, false);
-        t.mount.localPosition = dir * turretArmLength;
-        t.glow = NewSprite("Glow", t.mount, ProcSprites.Glow, Color.clear, 6, 0.6f);
-        t.symbol = NewSprite("Trefoil", t.mount, ProcSprites.Trefoil, new Color(turretColor.r, turretColor.g, turretColor.b, 0.85f), 7, 0.36f);
-
+        var t = new Turret { ball = b };
+        t.root = new GameObject("Emitter");
+        t.root.transform.SetParent(b.bob, false);
+        t.mount = t.root.transform;
+        t.glow = NewSprite("Glow", t.mount, ProcSprites.Glow, Color.clear, 12, 0.6f);
+        t.symbol = NewSprite("Trefoil", t.mount, ProcSprites.Trefoil, new Color(turretColor.r, turretColor.g, turretColor.b, 0.85f), 13, 0.36f);
         t.barrel = new GameObject("Barrel").transform;
         t.barrel.SetParent(t.mount, false);
-        t.tube = NewSprite("Beam", t.barrel, ProcSprites.Glow, new Color(turretColor.r, turretColor.g, turretColor.b, 0.8f), 8, 1f);
+        t.tube = NewSprite("Beam", t.barrel, ProcSprites.Glow, new Color(turretColor.r, turretColor.g, turretColor.b, 0.8f), 14, 1f);
         t.tube.transform.localScale = new Vector3(0.36f, 0.1f, 1f);
-        t.muzzle = NewSprite("Muzzle", t.barrel, ProcSprites.Glow, Color.clear, 9, 0.4f);
+        t.muzzle = NewSprite("Muzzle", t.barrel, ProcSprites.Glow, Color.clear, 15, 0.4f);
         t.muzzle.transform.localPosition = new Vector3(0.3f, 0f, 0f);
-        t.hub = NewSprite("Hub", t.mount, ProcSprites.Ball, turretColor, 9, 0.13f);
+        t.hub = NewSprite("Hub", t.mount, ProcSprites.Ball, turretColor, 15, 0.13f);
 
-        t.aim = t.side;
-        t.root.SetActive(false);
-        return t;
+        Vector2 out1 = b.pos - PivotPosition;
+        t.aim = out1.sqrMagnitude > 1e-4f ? Mathf.Atan2(out1.y, out1.x) * Mathf.Rad2Deg : 0f;
+        t.cooldown = 0.25f + 0.3f * TurretCount;   // staggered so they don't fire in unison
+        b.body.gameObject.SetActive(false);         // the emitter is what shows
+        b.glow.gameObject.SetActive(false);
+        b.turret = t;
+        if (effects) ParticleBursts.Burst(b.pos, turretColor, 16, 4f, 0.22f, 0.5f);
     }
 
-    void AddTurret(bool effects)
+    /// <summary>Back to a plain electron.</summary>
+    void DetachTurret(Ball b)
     {
-        if (turretCount >= turrets.Count) return;
-        Turret t = turrets[turretCount];
-        turretCount++;
-        t.appear = 0f;
-        t.recoil = t.flash = 0f;
-        t.aim = rigAngle + t.side;
-        t.cooldown = 0.25f + 0.3f * (turretCount - 1);   // staggered so they don't fire in unison
-        t.root.SetActive(true);
-        if (effects)
-        {
-            float a = (rigAngle + t.side) * Mathf.Deg2Rad;
-            Vector2 at = PivotPosition + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * turretArmLength;
-            ParticleBursts.Burst(at, turretColor, 16, 4f, 0.22f, 0.5f);
-        }
-    }
-
-    void ClearTurrets(bool burst)
-    {
-        for (int i = 0; i < turretCount && i < turrets.Count; i++)
-        {
-            if (burst) ParticleBursts.Burst(turrets[i].mount.position, turretColor, 12, 6f, 0.28f, 0.7f);
-            turrets[i].root.SetActive(false);
-        }
-        turretCount = 0;
+        if (b.turret == null) return;
+        Destroy(b.turret.root);
+        b.turret = null;
+        b.body.gameObject.SetActive(true);
+        b.glow.gameObject.SetActive(true);
     }
 
     void UpdateTurrets(float dt)
     {
-        if (turretSlots == 0 || turretRig == null) return;
-
-        // The struts follow the thrust direction (smoothly); the barrels aim on their own.
-        rigAngle = Mathf.MoveTowardsAngle(rigAngle, thruster.eulerAngles.z, turretMountTurnSpeed * dt);
-        turretRig.localRotation = Quaternion.Euler(0f, 0f, rigAngle);
-
+        if (!turretShell) return;
         float range = TurretRangeNow;
-        EnemyMover claimed = null;   // the next turret prefers a different target
-        for (int i = 0; i < turretCount && i < turrets.Count; i++)
+        EnemyMover claimed = null;   // the next emitter prefers a different target
+        int n = 0;
+        foreach (var b in balls)
         {
-            Turret t = turrets[i];
+            Turret t = b.turret;
+            if (t == null) continue;
             t.appear = Mathf.MoveTowards(t.appear, 1f, dt * 4f);
             t.recoil = Mathf.MoveTowards(t.recoil, 0f, dt * 9f);
             t.flash = Mathf.MoveTowards(t.flash, 0f, dt * 14f);
             t.cooldown -= dt;
 
-            Vector2 mount = t.mount.position;
-            float desired = rigAngle + t.side;   // idle: point straight out
+            Vector2 mount = b.pos;
+            Vector2 outward = b.pos - PivotPosition;
+            float desired = outward.sqrMagnitude > 1e-4f ? Mathf.Atan2(outward.y, outward.x) * Mathf.Rad2Deg : t.aim;   // idle: point out
             EnemyMover target = alive && dt > 0f ? FindTarget(mount, range, claimed) : null;
             if (target != null)
             {
@@ -1886,7 +1878,8 @@ public class PendulumController : MonoBehaviour
             if (target != null && t.cooldown <= 0f && Mathf.Abs(Mathf.DeltaAngle(t.aim, desired)) < 8f)
                 Fire(t);
 
-            // Visuals: pop in when built, recoil and muzzle flash when firing.
+            // Visuals: pop in when built, recoil and muzzle flash when firing; it flashes when hit
+            // like any electron.
             float a = t.appear - 1f;
             float pop = 1f + 2.7f * a * a * a + 1.7f * a * a;   // ease-out-back
             t.root.transform.localScale = Vector3.one * Mathf.Max(0.01f, pop);
@@ -1894,9 +1887,11 @@ public class PendulumController : MonoBehaviour
             t.tube.transform.localPosition = new Vector3(0.13f - 0.07f * t.recoil, 0f, 0f);
             t.muzzle.color = new Color(turretColor.r, turretColor.g, turretColor.b, 0.9f * t.flash);
             t.muzzle.transform.localScale = Vector3.one * (0.25f + 0.3f * t.flash);
-            t.hub.color = Color.Lerp(turretColor, Color.white, t.flash * 0.6f);
-            t.glow.color = new Color(turretColor.r, turretColor.g, turretColor.b, 0.2f + 0.1f * Mathf.Sin(Time.time * 4f + i) + 0.3f * t.flash);
+            t.hub.color = Color.Lerp(turretColor, Color.white, Mathf.Max(t.flash * 0.6f, b.damageFlash));
+            t.glow.color = new Color(turretColor.r, turretColor.g, turretColor.b, 0.2f + 0.1f * Mathf.Sin(Time.time * 4f + n) + 0.3f * t.flash);
             t.symbol.transform.localRotation = Quaternion.Euler(0f, 0f, Time.time * 40f);
+            t.symbol.color = Color.Lerp(new Color(turretColor.r, turretColor.g, turretColor.b, 0.85f), Color.white, b.damageFlash);
+            n++;
         }
     }
 

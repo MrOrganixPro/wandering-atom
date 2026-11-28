@@ -64,7 +64,7 @@ public partial class GameManager : MonoBehaviour
         Halogen,                                // character
         HalogenPull, HalogenGrasp, HalogenSnatch,  // normal, only with the Halogen
         Alkali,                                 // character
-        AlkaliBlast, AlkaliRange, AlkaliPath,   // normal, only with the Alkali Metal
+        AlkaliBlast, AlkaliRange,               // normal, only with the Alkali Metal
         Excited,                                // character
         AngularMomentum, GroundState,           // normal (Extras)
         Photoelectric, Resonance,               // rare
@@ -170,8 +170,11 @@ public partial class GameManager : MonoBehaviour
     public float groundStatePerUpgrade = 0.1f;
     public int maxGroundStateUpgrades = 3;
     [Header("Photoelectric Effect / Resonance (rare)")]
-    [Tooltip("Photoelectric Effect: electrons knocked loose by every photon collected.")]
-    public int photoelectricElectrons = 2;
+    [Tooltip("Photoelectric Effect: electrons knocked loose by a photon that does knock some loose.")]
+    public int photoelectricElectrons = 1;
+    [Tooltip("Photoelectric Effect: chance a collected photon knocks any loose. The card only says photons \"may\" "
+           + "knock electrons loose; the odds and the count are deliberately not shown to the player.")]
+    [Range(0f, 1f)] public float photoelectricChance = 0.5f;
     public float photoelectricMinDistance = 2f, photoelectricMaxDistance = 3.2f;
     public int maxBallSizeUpgrades = 3;
     [Tooltip("Pickup Range: extra reach (world units) for the thruster and every ball, per upgrade.")]
@@ -381,6 +384,29 @@ public partial class GameManager : MonoBehaviour
     }
     public static bool IsCharacter(UpgradeType u) => TierOf(u) == UpgradeTier.Character;
     public static bool IsRare(UpgradeType u) => TierOf(u) == UpgradeTier.Rare;
+    /// <summary>
+    /// The Character a character-only upgrade belongs to (offered only while playing as them),
+    /// or None for everyone's upgrades and for the Character cards themselves.
+    /// </summary>
+    public static Character OwnerOf(UpgradeType u)
+    {
+        switch (u)
+        {
+            case UpgradeType.FireRate:
+            case UpgradeType.TurretRange: return Character.Spaceship;
+            case UpgradeType.HopRange:
+            case UpgradeType.HopCount:
+            case UpgradeType.ChargeRate: return Character.Conductive;
+            case UpgradeType.HalogenPull:
+            case UpgradeType.HalogenGrasp:
+            case UpgradeType.HalogenSnatch: return Character.Halogen;
+            case UpgradeType.AlkaliBlast:
+            case UpgradeType.AlkaliRange:
+            case UpgradeType.AlkaliReload: return Character.Alkali;
+            default: return Character.None;
+        }
+    }
+
     /// <summary>The Character card that gives this Character.</summary>
     public static UpgradeType CharacterCard(Character c) =>
         c == Character.Challenger ? UpgradeType.Challenger
@@ -518,6 +544,7 @@ public partial class GameManager : MonoBehaviour
     void Start()
     {
         Time.timeScale = 1f;
+        Lab.RefundRetired();   // Data back for any research that was taken out of the Lab
 
         pendulum = PendulumController.Instance != null ? PendulumController.Instance : FindFirstObjectByType<PendulumController>();
         if (pendulum == null) pendulum = new GameObject("Pendulum").AddComponent<PendulumController>();
@@ -638,18 +665,13 @@ public partial class GameManager : MonoBehaviour
             // Ground State: every energy level sits closer to the core.
             float closer = Mathf.Max(0.3f, 1f - upgGroundState * groundStatePerUpgrade);
             for (int i = 0; i < lens.Length; i++) lens[i] *= closer;
-            // Radiant: the inner orbital's slots become emitters (its balls convert first).
-            // Lab Decay on All Sides: that first energy level holds 4 of them instead of 2.
-            int emitters = character == Character.Spaceship && caps.Length > 0 ? (allSides ? 4 : caps[0]) : 0;
-            pendulum.SetTurretSlots(emitters);
-            if (character == Character.Spaceship && caps.Length > 0)
+            // Radiant: the inner orbital's electrons carry emitters (they orbit and can be hit
+            // like any electron). Lab Decay on All Sides: that first energy level holds 4 of them.
+            bool radiant = character == Character.Spaceship && caps.Length > 0;
+            if (radiant && allSides) caps[0] = 4;
+            if (radiant)
             {
-                int n = caps.Length - 1;
-                var newCaps = new int[n];
-                var newLens = new float[n];
-                System.Array.Copy(caps, 1, newCaps, 0, n);
-                System.Array.Copy(lens, 1, newLens, 0, Mathf.Min(n, lens.Length - 1));
-                pendulum.SetShellLayout(newCaps, newLens);
+                pendulum.SetShellLayout(caps, lens);
             }
             else if (character == Character.Challenger)
             {
@@ -659,6 +681,7 @@ public partial class GameManager : MonoBehaviour
             {
                 pendulum.SetShellLayout(caps, lens);
             }
+            pendulum.SetTurretShell(radiant);
         }
 
         pendulum.ApplyUpgrades(
@@ -744,7 +767,6 @@ public partial class GameManager : MonoBehaviour
         {
             if (upgAlkaliBlast < maxAlkaliUpgrades) extras.Add(UpgradeType.AlkaliBlast);
             if (upgAlkaliRange < maxAlkaliUpgrades) extras.Add(UpgradeType.AlkaliRange);
-            if (upgAlkaliPath < maxAlkaliUpgrades) extras.Add(UpgradeType.AlkaliPath);
             if (upgAlkaliReload < maxAlkaliUpgrades) extras.Add(UpgradeType.AlkaliReload);
         }
     }
@@ -931,7 +953,6 @@ public partial class GameManager : MonoBehaviour
             case UpgradeType.Excited: character = Character.Excited; break;
             case UpgradeType.AlkaliBlast: upgAlkaliBlast = Mathf.Min(maxAlkaliUpgrades, upgAlkaliBlast + 1); break;
             case UpgradeType.AlkaliRange: upgAlkaliRange = Mathf.Min(maxAlkaliUpgrades, upgAlkaliRange + 1); break;
-            case UpgradeType.AlkaliPath: upgAlkaliPath = Mathf.Min(maxAlkaliUpgrades, upgAlkaliPath + 1); break;
             case UpgradeType.AlkaliReload: upgAlkaliReload = Mathf.Min(maxAlkaliUpgrades, upgAlkaliReload + 1); break;
         }
         ApplyUpgrades();
@@ -976,7 +997,6 @@ public partial class GameManager : MonoBehaviour
             case UpgradeType.Resonance: return Loc.T("RESONANCE", "REZONANS");
             case UpgradeType.AlkaliBlast: return Loc.T("BIGGER BLAST", "BÜYÜK PATLAMA");
             case UpgradeType.AlkaliRange: return Loc.T("LONGER THROW", "UZUN ATIŞ");
-            case UpgradeType.AlkaliPath: return Loc.T("WIDER PATH", "GENİŞ YOL");
             case UpgradeType.AlkaliReload: return Loc.T("QUICK RECOVERY", "HIZLI TOPARLANMA");
             case UpgradeType.BallSize: return Loc.T("BIGGER ELECTRONS", "BÜYÜK ELEKTRONLAR");
             case UpgradeType.PickupRange: return Loc.T("PICKUP RANGE", "TOPLAMA MENZİLİ");
@@ -1037,8 +1057,8 @@ public partial class GameManager : MonoBehaviour
                 return Loc.T("Every energy level\n" + Mathf.RoundToInt(groundStatePerUpgrade * 100f) + "% closer to the core",
                              "Tüm enerji seviyeleri\nçekirdeğe %" + Mathf.RoundToInt(groundStatePerUpgrade * 100f) + " daha yakın");
             case UpgradeType.Photoelectric:
-                return Loc.T("Every photon knocks\n" + photoelectricElectrons + " electrons loose nearby",
-                             "Her foton yakınına\n" + photoelectricElectrons + " elektron saçar");
+                return Loc.T("Photons may knock\nelectrons loose nearby",   // (the odds and count are kept hidden)
+                             "Fotonlar yakınına\nelektron saçabilir");
             case UpgradeType.Resonance:
                 return Loc.T("Completing an energy level\nfills your stability", "Bir enerji seviyesini\ntamamlamak kararlılığı doldurur");
             case UpgradeType.Spaceship:
@@ -1090,7 +1110,6 @@ public partial class GameManager : MonoBehaviour
                 return "+" + alkaliBlastPerUpgrade.ToString("0.#") + Loc.T(" blast radius", " patlama yarıçapı");
             case UpgradeType.AlkaliRange:
                 return "+" + alkaliRangePerUpgrade.ToString("0.#") + Loc.T(" throw range", " atış menzili");
-            case UpgradeType.AlkaliPath: return Loc.T("Wider path that\ndestroys enemies", "Düşmanları yok eden\ndaha geniş yol");
             case UpgradeType.AlkaliReload:
                 return "\u2212" + alkaliCooldownPerUpgrade.ToString("0.#") + Loc.T(" s throw cooldown", " sn atış bekleme süresi");
             default: return Loc.T("Electrons survive\n+1 more hit", "Elektronlar bir darbeye\ndaha dayanır");
@@ -1153,7 +1172,6 @@ public partial class GameManager : MonoBehaviour
             case UpgradeType.Resonance: return upgResonance;
             case UpgradeType.AlkaliBlast: return upgAlkaliBlast;
             case UpgradeType.AlkaliRange: return upgAlkaliRange;
-            case UpgradeType.AlkaliPath: return upgAlkaliPath;
             case UpgradeType.AlkaliReload: return upgAlkaliReload;
             default: return 0;
         }
@@ -1199,7 +1217,6 @@ public partial class GameManager : MonoBehaviour
             case UpgradeType.HalogenSnatch: cap = maxHalogenUpgrades; return true;
             case UpgradeType.AlkaliBlast:
             case UpgradeType.AlkaliRange:
-            case UpgradeType.AlkaliPath:
             case UpgradeType.AlkaliReload: cap = maxAlkaliUpgrades; return true;
             default: cap = 0; return false;
         }
@@ -1243,7 +1260,6 @@ public partial class GameManager : MonoBehaviour
             case UpgradeType.Resonance: return new Color(1f, 0.6f, 0.85f);
             case UpgradeType.AlkaliBlast: return new Color(1f, 0.45f, 0.3f);
             case UpgradeType.AlkaliRange: return new Color(1f, 0.8f, 0.45f);
-            case UpgradeType.AlkaliPath: return new Color(1f, 0.7f, 0.6f);
             case UpgradeType.AlkaliReload: return new Color(1f, 0.88f, 0.55f);
             default: return Pickup.OrbColor;
         }
@@ -1682,6 +1698,7 @@ public partial class GameManager : MonoBehaviour
     /// <summary>Photoelectric Effect: the photon knocks electrons loose around where it was caught.</summary>
     void Photoelectric(Vector2 at)
     {
+        if (Random.value >= photoelectricChance) return;   // only sometimes (how often isn't shown)
         Color c = UpgradeColor(UpgradeType.Photoelectric);
         float a0 = Random.Range(0f, Mathf.PI * 2f);
         for (int i = 0; i < photoelectricElectrons; i++)

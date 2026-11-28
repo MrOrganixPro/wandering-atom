@@ -54,6 +54,18 @@ public static class Sfx
         // Pendulum > Sound Preview window).
         Redesign("orb", Orb());
         Redesign("hit", Hit());
+        clips["aim"] = Aim();
+        clips["heartbeat"] = Heartbeat();        // the Stability upgrades' animation
+        clips["whirr"] = Whirr();                // the spinning upgrades' animation
+        clips["clockTicks"] = ClockTicks();      // Quick Recovery's animation
+        clips["swell"] = Swell(true);            // a reach growing (the range upgrades' animation)
+        clips["shrink"] = Swell(false);          // ...and Ground State's, pulling in
+        clips["shimmer"] = Shimmer();            // the glowing / shining upgrades' animation
+        clips["electronSplit"] = ElectronPart(true);    // the electron upgrades' animation: coming apart...
+        clips["electronMerge"] = ElectronPart(false);   // ...and back together
+        clips["recycleQuanta"] = RecycleMerge(true);    // the Recyclers' animation: merged into a quantum...
+        clips["recycleStability"] = RecycleMerge(false); // ...or into stability
+        clips["whoosh"] = Whoosh();              // the moving upgrades' animation                    // an ability armed: was "charge", which outlasted quick aims
         clips["positronium"] = Positronium();   // used to be "charge", which outlasted the spiral
         clips["annihilate"] = Annihilate();      // used to be "zap"
         clips["heal"] = Heal();                  // these five used to be "orb" too
@@ -91,6 +103,7 @@ public static class Sfx
         clips["energy"] = clips["level"];
         clips["gammaRain"] = clips["charge"];
         clips["secondWind"] = clips["meltdown"];
+        clips["overcharge"] = clips["charge"];
 
         // Recorded sounds (Assets/Resources/Sfx) replace the synthesized ones.
         foreach (var (key, file) in Files)
@@ -119,6 +132,7 @@ public static class Sfx
         ("neutrino", "neutrino_earned_sfx"),
         ("secondWind", "second_wind_charging_sfx"),
         ("explode", "Explosion"),
+        ("overcharge", "overcharge_zap"),
     };
 
     /// <summary>Length in seconds of a sound (0 if there is none).</summary>
@@ -135,6 +149,7 @@ public static class Sfx
     {
         if (src == null) return;
         if (approach.Length == 0) { Play("warn", volume); return; }
+        LastPlayFrame = Time.frameCount;
         int i = Mathf.Clamp(Mathf.FloorToInt(Mathf.Clamp01(pace) * approach.Length), 0, approach.Length - 1);
         src.PlayOneShot(approach[i], volume);
     }
@@ -267,6 +282,8 @@ public static class Sfx
         // Game over: in key, a touch softer on top and in the room.
         new Tuning { key = "over", peak = 0.6f, highCut = 9000f, room = 0.25f, toKey = true },
         new Tuning { key = "explode", peak = 0.9f, highCut = 6500f, room = 0.3f, maxLength = 2.2f, sub = 0.35f },
+        // Conductive overcharged: the crackle kept, the harshest top taken off, short enough to stay out of the way.
+        new Tuning { key = "overcharge", peak = 0.55f, highCut = 11000f, room = 0.25f, maxLength = 1f },
     };
 
     /// <summary>
@@ -453,6 +470,7 @@ public static class Sfx
             c = clips.TryGetValue(name, out AudioClip full) && full != null ? Hint(key, full, seconds, repeats, gap) : null;
             clips[key] = c;
         }
+        LastPlayFrame = Time.frameCount;
         if (c != null) src.PlayOneShot(c, volume);
         else Play(name, volume);
     }
@@ -475,10 +493,23 @@ public static class Sfx
         return clip;
     }
 
+    /// <summary>The frame anything last started playing (see Click).</summary>
+    public static int LastPlayFrame { get; private set; } = -1;
+
+    /// <summary>
+    /// A UI button was clicked: plays the interface click, unless what the click did already
+    /// played a sound this frame (opening the Lab, starting a run...).
+    /// </summary>
+    public static void Click()
+    {
+        if (LastPlayFrame != Time.frameCount) Play("uiOpen", 0.5f);
+    }
+
     public static void Play(string name, float volume = 1f)
     {
         if (src == null) return;
         if (!clips.TryGetValue(name, out AudioClip c) || c == null) return;
+        LastPlayFrame = Time.frameCount;
         if (Vary.TryGetValue(name, out float spread)) PlayVaried(c, volume, spread);
         else src.PlayOneShot(c, volume);
     }
@@ -514,6 +545,9 @@ public static class Sfx
         { "pop", 0.06f }, { "snap", 0.08f }, { "zap", 0.04f }, { "boost", 0.03f }, { "repel", 0.03f },
         { "shoot", 0.05f }, { "sputter", 0.06f }, { "explode", 0.03f },
         { "tick", 0.06f }, { "block", 0.03f }, { "conduct", 0.03f },
+        { "heartbeat", 0.02f }, { "whirr", 0.03f }, { "swell", 0.02f }, { "shrink", 0.02f },
+        { "shimmer", 0.015f }, { "electronSplit", 0.02f }, { "electronMerge", 0.02f },
+        { "recycleQuanta", 0.015f }, { "recycleStability", 0.015f }, { "whoosh", 0.05f },
     };
 
     static AudioSource[] voices = new AudioSource[0];
@@ -1020,21 +1054,278 @@ public static class Sfx
 
     /// <summary>
     /// The unstable isotope's push: an engine coughing, low filtered noise chugging unevenly
-    /// (about 30 times a second) over a thump that drops 95 to 50 Hz.
+    /// (about 30 times a second) over a thump that drops 95 to 50 Hz, a rattle of crackle in
+    /// the cough, and smoke: a dark hiss that hangs on after it and thins out.
     /// </summary>
     static AudioClip Sputter()
     {
         var body = new Svf();
+        var rattle = new Svf();
+        var smoke = new Svf();
         var rng = new System.Random(79);
         float chug = 0f, chugRate = 30f;
-        return Design("sputter", 0.24f, 0.3f, 0.2f, 0.5f, t =>
+        return Design("sputter", 0.55f, 0.55f, 0.32f, 0.55f, t =>
         {
             chug += chugRate / Rate;
-            if (chug >= 1f) { chug -= 1f; chugRate = 24f + (float)rng.NextDouble() * 14f; }
+            if (chug >= 1f) { chug -= 1f; chugRate = 22f + (float)rng.NextDouble() * 16f; }
             float pulse = Mathf.Pow(1f - chug, 3f);   // a burst at the start of every cycle
-            body.Run(Noise(rng), 700f - 300f * Mathf.Min(1f, t * 5f), 1.1f);
-            float thump = Mathf.Sin(Tau * Glide(t, 95f, 50f, 14f)) * Env(t, 0.002f, 12f);
-            return (body.Low * 1.6f * (0.25f + 0.75f * pulse) + thump * 0.7f) * Env(t, 0.004f, 10f);
+            float cough = Env(t, 0.004f, 7f);
+            body.Run(Noise(rng), 750f - 350f * Mathf.Min(1f, t * 4f), 1.1f);
+            float chugs = body.Low * 1.6f * (0.25f + 0.75f * pulse) * cough;
+            float thump = Mathf.Sin(Tau * Glide(t, 95f, 45f, 10f)) * Env(t, 0.002f, 8f);
+            rattle.Run(Noise(rng) * pulse, 2200f, 2.5f);
+            float rat = rattle.Band * cough * 1.2f;
+            smoke.Run(Noise(rng), 1400f - 800f * Mathf.Min(1f, t * 2f), 0.8f);
+            float sm = smoke.Low * Mathf.Clamp01((t - 0.05f) / 0.15f) * Mathf.Exp(-t * 4.5f) * 0.7f;
+            return chugs + thump * 0.8f + rat + sm;
+        });
+    }
+
+    /// <summary>
+    /// A heartbeat, lub-dub, timed to the Stability icons' animation (beats at 0 and 0.24 s):
+    /// two soft, low thumps (a sine dropping 90 to 48 Hz with a muffled knock in it), the
+    /// second one quicker and a little lighter.
+    /// </summary>
+    static AudioClip Heartbeat()
+    {
+        var knock = new Svf();
+        var rng = new System.Random(163);
+        return Design("heartbeat", 0.55f, 0.3f, 0.2f, 0.55f, t =>
+        {
+            float v = 0f;
+            for (int i = 0; i < 2; i++)
+            {
+                float at = i == 0 ? 0f : 0.24f, tt = t - at;
+                if (tt < 0f) continue;
+                float level = i == 0 ? 1f : 0.7f;
+                float thump = Mathf.Sin(Tau * Glide(tt, 90f + 10f * i, 48f, 22f)) * Env(tt, 0.004f, i == 0 ? 14f : 17f);
+                float body = Mathf.Sin(Tau * (140f + 20f * i) * tt) * Env(tt, 0.002f, 40f) * 0.3f;
+                v += (thump + body) * level;
+            }
+            knock.Run(Noise(rng), 420f, 0.8f);
+            float k = knock.Low * (Env(t, 0.001f, 60f) + 0.7f * Env(t - 0.24f, 0.001f, 70f)) * 1.4f;
+            return v + k;
+        });
+    }
+
+    /// <summary>
+    /// A spin flung off and winding down (Torque, Angular Momentum, Lonely Ion): air whirring
+    /// past in pulses, quick at first and slowing (like a spun top or a fan coasting to a stop),
+    /// its pitch falling, with a faint hum under it.
+    /// </summary>
+    static AudioClip Whirr()
+    {
+        var air = new Svf();
+        var rng = new System.Random(167);
+        float phase = 0f;
+        const float Dur = 0.85f;
+        return Design("whirr", Dur, 0.3f, 0.25f, 0.4f, t =>
+        {
+            float k = Mathf.Clamp01(t / Dur), slow = Mathf.Pow(1f - k, 3f);
+            phase += (4f + 30f * slow) / Rate;                          // the pulses slow down with the spin
+            float pulse = 0.35f + 0.65f * Mathf.Abs(Mathf.Sin(Mathf.PI * phase));
+            air.Run(Noise(rng), 500f + 1700f * slow, 2.2f);
+            float hum = Mathf.Sin(Tau * Glide(t, 420f, 140f, 4f)) * 0.18f;
+            return (air.Band * 1.5f * pulse + hum) * Env(t, 0.01f, 3.2f);
+        });
+    }
+
+    /// <summary>
+    /// Quick Recovery's timer: a tick each time the long hand passes a sixth of the face. The
+    /// hand is flung round and slows (a quartic ease-out over 0.9 s, as in the animation), so the
+    /// ticks come in a rush and space out; the last is a small bright "ding" as it stops.
+    /// </summary>
+    static AudioClip ClockTicks()
+    {
+        const float Sweep = 0.9f;
+        const int Ticks = 6;
+        var at = new float[Ticks];
+        for (int i = 0; i < Ticks; i++)   // when the hand reaches (i + 1) sixths of a turn
+            at[i] = Sweep * (1f - Mathf.Pow(1f - (i + 1f) / Ticks, 0.25f));
+        at[Ticks - 1] = Sweep - 0.02f;    // the last one exactly as it lands
+        var click = new Svf();
+        var rng = new System.Random(173);
+        return Design("clockTicks", Sweep + 0.1f, 0.5f, 0.25f, 0.4f, t =>
+        {
+            float v = 0f, hit = 0f;
+            for (int i = 0; i < Ticks - 1; i++)
+            {
+                float tt = t - at[i];
+                if (tt < 0f || tt > 0.06f) continue;
+                hit += Env(tt, 0.0004f, 260f);
+                // A small, dry "tick": a woody knock with a hint of metal.
+                v += (Mathf.Sin(Tau * 2300f * tt) * 0.5f + Mathf.Sin(Tau * 3700f * tt) * 0.25f) * Env(tt, 0.0005f, 180f);
+            }
+            click.Run(Noise(rng), 3000f, 1.6f);
+            v += click.Band * hit * 1.6f;
+            float ding = Glass(t - at[Ticks - 1], Note(93), 9f) * 0.9f;   // A6: done
+            return v * 0.8f + ding;
+        });
+    }
+
+    /// <summary>
+    /// A reach changing size. Growing: an airy rush rising through a widening filter with a tone
+    /// lifting a fourth (A4 to D5), easing off as the ring settles back. Shrinking (Ground State):
+    /// the mirror, a soft rush falling and a tone sinking (D5 to A4), drawn inward.
+    /// </summary>
+    static AudioClip Swell(bool grow)
+    {
+        var air = new Svf();
+        var rng = new System.Random(grow ? 179 : 181);
+        const float Dur = 0.7f;
+        return Design(grow ? "swell" : "shrink", Dur, 0.45f, 0.3f, 0.38f, t =>
+        {
+            float k = Mathf.Clamp01(t / 0.32f), q = k * k * (3f - 2f * k);   // the change takes about a third of a second
+            float hz = grow ? 500f + 2800f * q : 3300f - 2800f * q;
+            air.Run(Noise(rng), hz, 2.4f);
+            float f0 = grow ? Note(69) : Note(74), f1 = grow ? Note(74) : Note(69);
+            float tone = Mathf.Sin(Tau * Glide(t, f0, f1, 9f)) * 0.3f;
+            float env = Mathf.Clamp01(t / 0.08f) * Mathf.Exp(-Mathf.Max(0f, t - 0.2f) * 4.5f);
+            return (air.Band * 1.4f + tone) * env;
+        });
+    }
+
+    /// <summary>
+    /// Something lighting up (Photoelectric, Excited, Noble Atom's gleam, Insight seeing through):
+    /// a soft glassy shimmer that swells in and fades with the glow. Bells on D6, F6 and A6,
+    /// each struck a moment apart and trembling slightly, over a breath of bright air.
+    /// </summary>
+    static AudioClip Shimmer()
+    {
+        var air = new Svf();
+        var rng = new System.Random(191);
+        int[] notes = { 86, 89, 93, 98 };
+        return Design("shimmer", 0.9f, 0.7f, 0.4f, 0.35f, t =>
+        {
+            float swell = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.9f));   // in and out, like the glow
+            float bells = 0f;
+            for (int i = 0; i < notes.Length; i++)
+            {
+                float tt = t - i * 0.07f;
+                if (tt < 0f) continue;
+                float wob = 1f + 0.003f * Mathf.Sin(tt * (9f + 2f * i));
+                bells += Mathf.Sin(Tau * Note(notes[i]) * wob * tt) * Mathf.Clamp01(tt * 60f) * Mathf.Exp(-tt * 2.5f) * (1f - 0.15f * i);
+            }
+            air.Run(Noise(rng), 6500f + 2500f * Mathf.Sin(t * 7f), 1.8f);
+            return bells * 0.35f * (0.4f + 0.6f * swell) + air.Band * 0.35f * swell;
+        });
+    }
+
+    /// <summary>
+    /// An electron coming apart (split = true: two tones starting together on D5 and pulling apart,
+    /// one up to F5 and one down to A4, like it divides) or coming back together (two tones closing
+    /// in on D5 from either side, landing with a soft pop and a small D6 ping).
+    /// </summary>
+    static AudioClip ElectronPart(bool split)
+    {
+        var puff = new Svf();
+        var rng = new System.Random(split ? 193 : 197);
+        float dur = split ? 0.22f : 0.3f;
+        return Design(split ? "electronSplit" : "electronMerge", dur, 0.4f, 0.3f, 0.38f, t =>
+        {
+            float up = split ? Glide(t, Note(74), Note(77), 22f) : Glide(t, Note(77), Note(74), 26f);
+            float down = split ? Glide(t, Note(74), Note(69), 22f) : Glide(t, Note(69), Note(74), 26f);
+            float pair = (Mathf.Sin(Tau * up) + Mathf.Sin(Tau * down)) * Env(t, 0.006f, split ? 12f : 10f) * 0.45f;
+            puff.Run(Noise(rng), split ? 1800f : 1200f, 1.2f);
+            float air = puff.Band * Env(t, 0.002f, 35f) * 0.5f;
+            float pop = split ? 0f : Mathf.Sin(Tau * Glide(t - 0.08f, Note(74), Note(62), 30f)) * Env(t - 0.08f, 0.002f, 28f) * 0.6f
+                                   + Glass(t - 0.09f, Note(86), 10f) * 0.4f;
+            return pair + air + pop;
+        });
+    }
+
+    /// <summary>
+    /// The Recyclers' electrons bursting out: one small rising blip for each (D5 F5 A5 C6 D6...),
+    /// at the moments the animation sends them out. Built for the count asked (cached), since
+    /// that comes from the game's settings. Returns the sound's name.
+    /// </summary>
+    public static string RecycleOutKey(int count, float animLength)
+    {
+        count = Mathf.Clamp(count, 1, 10);
+        string key = "recycleOut" + count;
+        if (clips.ContainsKey(key)) return key;
+        int[] scale = { 74, 77, 81, 84, 86, 89, 93, 96, 98, 101 };
+        var at = new float[count];
+        for (int i = 0; i < count; i++)   // matches GameUI.UpgradeAnim's Recycle: staggered over 0.04..0.16 of it
+            at[i] = (0.04f + 0.12f * i / Mathf.Max(1, count - 1)) * animLength;
+        var puff = new Svf();
+        var rng = new System.Random(199);
+        clips[key] = Design(key, at[count - 1] + 0.25f, 0.4f, 0.3f, 0.36f, t =>
+        {
+            float v = 0f;
+            for (int i = 0; i < count; i++) v += Ping(t - at[i], Note(scale[i]), 22f) * 0.6f;
+            puff.Run(Noise(rng), 2000f, 1.2f);
+            return v + puff.Band * Env(t - at[0], 0.01f, 9f) * 0.35f;
+        });
+        return key;
+    }
+
+    /// <summary>
+    /// The Recyclers' electrons merging back: a swirl of air rushing in, landing on a bright
+    /// glass glint (quanta: D6 with A6, like a coin) or a warm chord with a soft thump under it
+    /// (stability: F5 A5 C6, like the heal).
+    /// </summary>
+    static AudioClip RecycleMerge(bool quanta)
+    {
+        var swirl = new Svf();
+        var rng = new System.Random(quanta ? 211 : 223);
+        const float Land = 0.12f;
+        return Design(quanta ? "recycleQuanta" : "recycleStability", 0.7f, 0.7f, 0.35f, 0.42f, t =>
+        {
+            float rush = t < Land ? (t / Land) * (t / Land) : Mathf.Exp(-(t - Land) * 30f);
+            swirl.Run(Noise(rng), 800f + 3200f * Mathf.Clamp01(t / Land), 2f);
+            float v = swirl.Band * rush * 0.8f;
+            if (quanta)
+                v += Glass(t - Land, Note(86), 6.5f) * 0.8f + Glass(t - Land - 0.04f, Note(93), 6f);
+            else
+            {
+                v += (Glass(t - Land, Note(77), 4f) + Glass(t - Land, Note(81), 4.5f) * 0.8f + Glass(t - Land, Note(84), 5f) * 0.7f) * 0.6f;
+                v += Mathf.Sin(Tau * Glide(t - Land, 95f, 55f, 20f)) * Env(t - Land, 0.003f, 14f) * 0.5f;   // the soft thump
+            }
+            return v;
+        });
+    }
+
+    /// <summary>
+    /// Something moving fast past you (Speed, Longer Throw, Stronger Pull): a short whoosh of air,
+    /// its pitch rising as it comes and dropping as it goes (a little Doppler), with a faint tone.
+    /// </summary>
+    static AudioClip Whoosh()
+    {
+        var air = new Svf();
+        var rng = new System.Random(227);
+        const float Dur = 0.28f, Mid = 0.1f;
+        return Design("whoosh", Dur, 0.3f, 0.25f, 0.38f, t =>
+        {
+            float hz = t < Mid ? Mathf.Lerp(700f, 2600f, Smooth01(t / Mid)) : Mathf.Lerp(2600f, 800f, Smooth01((t - Mid) / (Dur - Mid)));
+            air.Run(Noise(rng), hz, 2.5f);
+            float env = Mathf.Clamp01(t / 0.05f) * Mathf.Exp(-Mathf.Max(0f, t - Mid) * 11f);
+            float tone = Mathf.Sin(Tau * Glide(t, Note(69), Note(62), 12f)) * 0.12f;
+            return (air.Band * 1.6f + tone) * env;
+        });
+    }
+
+    static float Smooth01(float k)
+    {
+        k = Mathf.Clamp01(k);
+        return k * k * (3f - 2f * k);
+    }
+
+    /// <summary>
+    /// An ability armed (time stops to aim): a quick, short wind-up. A tone flicking up an
+    /// octave (D4 to D5) through a rising hiss, done in a fifth of a second, so even a fast
+    /// aim-and-fire doesn't leave it hanging over the shot.
+    /// </summary>
+    static AudioClip Aim()
+    {
+        var hiss = new Svf();
+        var rng = new System.Random(157);
+        return Design("aim", 0.2f, 0.15f, 0.15f, 0.36f, t =>
+        {
+            float p = Tau * Glide(t, Note(62), Note(74), 20f);
+            float tone = Mathf.Sin(p + 0.7f * Mathf.Sin(2f * p)) * Env(t, 0.01f, 9f);
+            hiss.Run(Noise(rng), 1000f + 4000f * Mathf.Min(1f, t * 6f), 1.6f);
+            return tone * 0.6f + hiss.Band * Env(t, 0.02f, 14f) * 0.8f;
         });
     }
 

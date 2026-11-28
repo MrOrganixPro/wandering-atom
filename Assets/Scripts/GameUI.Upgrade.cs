@@ -36,6 +36,10 @@ public partial class GameUI
         public float wobble;              // locked petal was clicked: shake
         public float unlockAge = -1f;     // a neutrino is opening it (seconds), -1 = no
         public VisualElement lockContent; // the lock, kept on show until it shatters
+        public VisualElement glint;       // the neutrino socket's glint (locked petals)
+        public IconStage stage;           // the upgrade's icon, which can play its animation
+        public bool appeared;             // the offer has popped in (and played its animation)
+        public bool hovered;              // the pointer was on it last frame
     }
 
     readonly Petal[] petals = new Petal[6];
@@ -123,6 +127,7 @@ public partial class GameUI
             if (k < 0) return;
             Petal p = petals[k];
             if (p.unlockAge >= 0f) return;                 // a neutrino is still opening it
+            if (!PetalShown(p)) return;                    // its offer hasn't popped in yet
             if (p.offer >= 0) gm.ChooseUpgrade(p.offer);   // GameManager ignores it while sealed
             else if (!TryUnlockPetal(p))
             {
@@ -202,6 +207,20 @@ public partial class GameUI
         return AtomCenter + new Vector2(d.x, -d.y);
     }
 
+    /// <summary>
+    /// When a petal's contents come in, in state time: locks and a Character box with the
+    /// burst, the offers one after another, clockwise from the left (quicker in later rounds,
+    /// like the rest of the screen).
+    /// </summary>
+    float PetalAppearTime(Petal p, float open)
+    {
+        if (p.offer < 0 || p.mystery) return open;
+        return open + (OfferFirstDelay + p.offer * OfferStagger) * gm.PickPace;
+    }
+
+    /// <summary>Its contents are on show (an offer has popped in), so it can be hovered and picked.</summary>
+    bool PetalShown(Petal p) => p.offer < 0 || p.mystery || p.appeared;
+
     /// <summary>Petals open, nothing in flight: they can be hovered and picked.</summary>
     bool PetalsLive => !gm.UpgradeFinishing && gm.StateTime >= gm.OfferOpenTime;
 
@@ -243,6 +262,9 @@ public partial class GameUI
         p.rare = p.offer >= 0 && !p.mystery && GameManager.IsRare(gm.Offer[p.offer]);
         p.color = p.offer >= 0 ? GameManager.UpgradeColor(gm.Offer[p.offer]) : new Color(0.55f, 0.58f, 0.7f);
         p.wobble = 0f;
+        p.glint = null;
+        p.stage = null;
+        p.appeared = p.hovered = false;
         BuildPetalContent(p);
     }
 
@@ -261,7 +283,18 @@ public partial class GameUI
 
         if (p.offer < 0)
         {
-            Icon(c, ProcSprites.Lock, 44, WithAlpha(Color.white, 0.35f));
+            // A neutrino-shaped hollow: spend one here to open it.
+            const float S = 56f;
+            var socket = Box(c);
+            socket.style.width = socket.style.height = S;
+            Icon(socket, ProcSprites.NeutrinoSocket, S, WithAlpha(Color.black, 0.45f));
+            var rim = Icon(socket, ProcSprites.NeutrinoSocketRim, S, WithAlpha(Color.white, 0.35f));
+            rim.style.position = Position.Absolute;
+            rim.style.left = rim.style.top = 0;
+            p.glint = Icon(socket, ProcSprites.NeutrinoGlint, S, Pickup.NeutrinoColor);
+            p.glint.style.position = Position.Absolute;
+            p.glint.style.left = p.glint.style.top = 0;
+            p.glint.style.opacity = 0f;
             var l = Text(c, Loc.T("LOCKED", "KİLİTLİ"), 15, true, WithAlpha(Color.white, 0.35f));
             l.style.marginTop = 6;
             l.style.letterSpacing = 3;
@@ -305,7 +338,8 @@ public partial class GameUI
     /// <summary>A petal shows just a big icon and the upgrade's name (details on hover).</summary>
     void PetalFace(VisualElement parent, Petal p, GameManager.UpgradeType u)
     {
-        Icon(parent, IconFor(u), 62, p.color);
+        p.stage = BuildStage(parent, u, p.color);
+        OwnerBadge(p.stage.root, u, 26f, -10f);
         var title = Text(parent, GameManager.UpgradeTitle(u), 20, true, p.color, TextAnchor.MiddleCenter, true);
         title.style.marginTop = 6;
         title.style.maxWidth = 180;
@@ -324,9 +358,9 @@ public partial class GameUI
             case GameManager.UpgradeType.Orbital: return ProcSprites.Electron;
             case GameManager.UpgradeType.Insight: return ProcSprites.Asteroid(0);
             case GameManager.UpgradeType.BallArmor:
-            case GameManager.UpgradeType.BallSize:
+            case GameManager.UpgradeType.BallSize: return ProcSprites.Electron;   // electrons wear their "-"
             case GameManager.UpgradeType.Sluggish: return ProcSprites.Ball;
-            case GameManager.UpgradeType.PickupRange: return ProcSprites.Photon;
+            case GameManager.UpgradeType.PickupRange: return ProcSprites.Ring;   // a reach, like Repel's
             case GameManager.UpgradeType.Torque: return ProcSprites.TurnArrow;
             case GameManager.UpgradeType.Repel:
             case GameManager.UpgradeType.TurretRange: return ProcSprites.Ring;
@@ -338,7 +372,7 @@ public partial class GameUI
             case GameManager.UpgradeType.HopCount: return ProcSprites.Link;
             case GameManager.UpgradeType.Halogen:
             case GameManager.UpgradeType.HalogenPull: return ProcSprites.Electron;
-            case GameManager.UpgradeType.HalogenGrasp: return ProcSprites.Photon;
+            case GameManager.UpgradeType.HalogenGrasp: return ProcSprites.Ring;   // a reach, like Pickup Range
             case GameManager.UpgradeType.HalogenSnatch: return ProcSprites.Shard;
             case GameManager.UpgradeType.Alkali: return ProcSprites.Star;
             case GameManager.UpgradeType.Excited: return ProcSprites.Photon;
@@ -347,9 +381,8 @@ public partial class GameUI
             case GameManager.UpgradeType.Photoelectric: return ProcSprites.Photon;
             case GameManager.UpgradeType.Resonance: return ProcSprites.Stability;
             case GameManager.UpgradeType.AlkaliBlast: return ProcSprites.Ring;
-            case GameManager.UpgradeType.AlkaliRange:
-            case GameManager.UpgradeType.AlkaliPath: return ProcSprites.Arrow;
-            case GameManager.UpgradeType.AlkaliReload: return ProcSprites.TurnArrow;
+            case GameManager.UpgradeType.AlkaliRange: return ProcSprites.StraightArrow;
+            case GameManager.UpgradeType.AlkaliReload: return ProcSprites.Clock;   // a timer: the cooldown
             default: return ProcSprites.Arrow;   // Speed
         }
     }
@@ -388,6 +421,7 @@ public partial class GameUI
     void UpdateHoverPanel(float dt)
     {
         int hp = PetalsLive ? hoverPetal : -1;
+        if (hp >= 0 && !PetalShown(petals[hp])) hp = -1;
         if (hp != hoverShown)
         {
             hoverShown = hp;
@@ -593,9 +627,24 @@ public partial class GameUI
         foreach (var p in petals)
         {
             if (p.content == null) continue;
-            bool hover = hoverPetal == p.index && reveal >= 1f && p.unlockAge < 0f;
+            bool hover = hoverPetal == p.index && reveal >= 1f && p.unlockAge < 0f && PetalShown(p);
             p.wobble = Mathf.MoveTowards(p.wobble, 0f, dt * 3f);
+            UpdateStage(p.stage, dt);
             if (reveal > 0f && UpdateUnlockingPetal(p, ut)) continue;
+
+            // Offers pop in one by one, each acting out its upgrade; a Character box acts it out
+            // as it bursts. Coming onto a petal plays it again.
+            float since = T - PetalAppearTime(p, open);
+            bool inNow = reveal > 0f && since >= 0f;
+            bool justIn = false;
+            if (inNow && !p.appeared && p.offer >= 0 && (!p.mystery || mysteryOpen))
+            {
+                p.appeared = justIn = true;
+                PlayStage(p.stage);
+            }
+            if (hover && !p.hovered && p.appeared) PlayStage(p.stage);   // (a sealed box keeps its secret)
+            // A pointer already resting there as it pops in has seen it play: no replay next frame.
+            p.hovered = hover || (justIn && hoverPetal == p.index);
             Color c = p.color;
             if (p.mystery && !mysteryOpen) c = CardGold;
             if (p.rare) c = Color.Lerp(c, prism, 0.5f);
@@ -611,13 +660,21 @@ public partial class GameUI
                 fillA = lh ? 0.24f : 0.12f;
                 edgeA = (lh ? 0.75f : 0.32f) + 0.12f * Mathf.Sin(ut * 3f + p.index);
             }
+            // ...and the socket's rim catches the light, a glint drifting back and forth.
+            if (p.glint != null)
+            {
+                bool shine = p.offer < 0 && gm.Neutrinos > 0 && PetalsLive;
+                p.glint.style.opacity = shine ? 0.45f + 0.3f * Mathf.Sin(ut * 2.1f + p.index * 1.7f) : 0f;
+                p.glint.style.rotate = new Rotate(32f * Mathf.Sin(ut * 1.2f + p.index));
+            }
             p.fill.style.unityBackgroundImageTintColor = WithAlpha(Color.Lerp(c, Color.white, flashIn), Mathf.Lerp(fillA, 0.6f, flashIn));
             p.edge.style.unityBackgroundImageTintColor = WithAlpha(Color.Lerp(edgeC, Color.white, flashIn), Mathf.Lerp(edgeA, 1f, flashIn));
             p.fill.style.opacity = p.edge.style.opacity = reveal;
 
-            float pop = 1f + 0.22f * flashIn;
+            bool popsIn = p.offer >= 0 && !p.mystery;   // the rest flash in with the burst
+            float pop = popsIn ? (inNow ? AppearScale(since) : 0.5f) : 1f + 0.22f * flashIn;
             float s = pop * (hover ? 1.08f : 1f);
-            p.content.style.opacity = reveal;
+            p.content.style.opacity = popsIn ? (inNow ? Mathf.Clamp01(since / 0.08f) : 0f) : reveal;
             p.content.style.scale = new Scale(new Vector3(s, s, 1f));
             float wob = 7f * p.wobble * Mathf.Sin(ut * 50f);
             p.content.style.translate = new Translate(wob, Length.Percent(-50f));

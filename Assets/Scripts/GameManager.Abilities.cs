@@ -82,7 +82,7 @@ public partial class GameManager
         aimStartFrame = Time.frameCount;
         Time.timeScale = 0f;
         if (aimFx == null) aimFx = AbilityAim.Create();
-        Sfx.Play("charge", 0.35f);
+        Sfx.Play("aim", 0.6f);
     }
 
     /// <param name="resumeTime">False when the caller sets the time scale itself (state changes, new level).</param>

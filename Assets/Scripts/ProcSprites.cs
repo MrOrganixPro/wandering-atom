@@ -96,6 +96,50 @@ public static class ProcSprites
         return new Color(v, v, v, alpha);
     });
 
+    /// <summary>
+    /// The hollow a neutrino fits into (a locked upgrade petal), tinted dark: a disc, deepest at
+    /// the top where the rim shades it.
+    /// </summary>
+    public static Sprite NeutrinoSocket => Build("NeutrinoSocket", 128, 128, 128f, (x, y) =>
+    {
+        float r = Mathf.Sqrt(x * x + y * y);
+        float shade = 0.55f + 0.45f * Mathf.Clamp01((y + 0.8f) / 1.6f);
+        return new Color(1f, 1f, 1f, AA(0.8f - r, 0.03f) * shade);
+    });
+
+    /// <summary>
+    /// The socket's outline: a thin rim with the neutrino's shape pressed into it (its core and
+    /// its two rings of specks, slightly smaller), so it reads as "a neutrino goes here".
+    /// </summary>
+    public static Sprite NeutrinoSocketRim => Build("NeutrinoSocketRim", 128, 128, 128f, (x, y) =>
+    {
+        float r = Mathf.Sqrt(x * x + y * y);
+        float shape = 0.03f - Mathf.Abs(r - 0.8f);                     // rim
+        shape = Mathf.Max(shape, 0.028f - Mathf.Abs(r - 0.12f));       // the core's outline
+        float a = Mathf.Atan2(y, x);
+        for (int ring = 0; ring < 2; ring++)
+        {
+            float rr = ring == 0 ? 0.36f : 0.56f;
+            int n = ring == 0 ? 6 : 9;
+            float seg = Mathf.PI * 2f / n;
+            float ang = Mathf.Repeat(a + ring * 0.35f, seg) - seg * 0.5f;
+            float d = new Vector2(ang * rr, r - rr).magnitude;
+            shape = Mathf.Max(shape, (ring == 0 ? 0.04f : 0.03f) - d);  // specks
+        }
+        return new Color(1f, 1f, 1f, AA(shape, 0.02f));
+    });
+
+    /// <summary>A glint on the socket's rim: a short bright arc (rotated back and forth by the UI).</summary>
+    public static Sprite NeutrinoGlint => Build("NeutrinoGlint", 128, 128, 128f, (x, y) =>
+    {
+        float r = Mathf.Sqrt(x * x + y * y);
+        float a = Mathf.Atan2(y, x) * Mathf.Rad2Deg;                    // 0 = right, 90 = up
+        float along = Mathf.Clamp01(1f - Mathf.Abs(a - 50f) / 38f);      // centred up and to the right
+        float arc = AA(0.05f - Mathf.Abs(r - 0.8f), 0.03f) * along * along;
+        float bloom = 0.35f * Mathf.Exp(-Mathf.Pow((r - 0.8f) / 0.09f, 2f)) * along;
+        return new Color(1f, 1f, 1f, Mathf.Clamp01(arc + bloom));
+    });
+
     /// <summary>Research Data: a little chip, a rounded square with a core and pins on every side.</summary>
     public static Sprite DataChip => Build("DataChip", 128, 128, 128f, (x, y) =>
     {
@@ -540,6 +584,101 @@ public static class ProcSprites
         return ring > c.a ? Gray(0.95f, ring) : c;
     });
 
+    // Longer Throw's straight arrow, in sprite units: the shaft runs from ShaftTail to ShaftHead
+    // (half as thick as ShaftHalf), the head is a triangle from HeadBase to HeadTip. The upgrade
+    // screen builds it from parts with these same numbers, so its shaft can stretch.
+    public const float ShaftTail = -0.8f, ShaftHead = 0.2f, ShaftHalf = 0.09f;
+    public const float HeadBase = 0.15f, HeadTip = 0.85f, HeadHalf = 0.34f;
+
+    static float ArrowHeadInside(float x, float y) =>
+        Mathf.Min(HeadTip - x - Mathf.Abs(y) * (HeadTip - HeadBase) / HeadHalf, x - HeadBase) * 0.45f;
+
+    /// <summary>A straight arrow pointing toward +x (Longer Throw).</summary>
+    public static Sprite StraightArrow => Build("StraightArrow", 128, 128, 128f, (x, y) =>
+    {
+        float cx = Mathf.Clamp(x, ShaftTail + ShaftHalf, ShaftHead);   // shaft: a capsule
+        float shaft = ShaftHalf - new Vector2(x - cx, y).magnitude;
+        return new Color(1, 1, 1, AA(Mathf.Max(shaft, ArrowHeadInside(x, y)), 0.02f));
+    });
+
+    /// <summary>Just the straight arrow's head (the upgrade screen moves it as the shaft stretches).</summary>
+    public static Sprite StraightArrowHead => Build("StraightArrowHead", 128, 128, 128f, (x, y) =>
+        new Color(1, 1, 1, AA(ArrowHeadInside(x, y), 0.02f)));
+
+    // Quick Recovery's timer: a stopwatch face, and its two hands as separate images (pointing at
+    // 12, rotated by the UI) so they can sweep. The still icon shows them at 12 and 2.
+    const float ClockRing = 0.74f, MinuteHand = 0.55f, HourHand = 0.36f;
+    public const float ClockHourRest = 60f;   // degrees clockwise from 12: the hour hand at 2
+
+    static float ClockFaceInside(float x, float y)
+    {
+        float r = Mathf.Sqrt(x * x + y * y);
+        float shape = 0.06f - Mathf.Abs(r - ClockRing);                                   // the rim
+        shape = Mathf.Max(shape, Mathf.Min(0.09f - Mathf.Abs(x), Mathf.Min(y - 0.78f, 0.9f - y)));     // the stem
+        shape = Mathf.Max(shape, Mathf.Min(0.18f - Mathf.Abs(x), Mathf.Min(y - 0.88f, 0.98f - y)));    // the button
+        for (int i = 0; i < 4; i++)                                                         // 12, 3, 6, 9
+        {
+            float a = i * Mathf.PI * 0.5f, cx = Mathf.Sin(a), cy = Mathf.Cos(a);
+            shape = Mathf.Max(shape, 0.04f - SegDist(x, y, cx * 0.5f, cy * 0.5f, cx * 0.6f, cy * 0.6f));
+        }
+        return Mathf.Max(shape, 0.08f - r);                                                // the pin
+    }
+
+    static float ClockHandInside(float x, float y, float length, float half, float degrees)
+    {
+        float a = degrees * Mathf.Deg2Rad;
+        return half - SegDist(x, y, 0f, 0f, Mathf.Sin(a) * length, Mathf.Cos(a) * length);
+    }
+
+    /// <summary>Quick Recovery's timer, hands at rest (12 and 2).</summary>
+    public static Sprite Clock => Build("Clock", 128, 128, 128f, (x, y) =>
+    {
+        float shape = Mathf.Max(ClockFaceInside(x, y),
+                      Mathf.Max(ClockHandInside(x, y, MinuteHand, 0.045f, 0f), ClockHandInside(x, y, HourHand, 0.06f, ClockHourRest)));
+        return new Color(1f, 1f, 1f, AA(shape, 0.02f));
+    });
+
+    /// <summary>The timer without its hands.</summary>
+    public static Sprite ClockFace => Build("ClockFace", 128, 128, 128f, (x, y) =>
+        new Color(1f, 1f, 1f, AA(ClockFaceInside(x, y), 0.02f)));
+
+    /// <summary>The long hand, pointing at 12.</summary>
+    public static Sprite ClockMinuteHand => Build("ClockMinuteHand", 128, 128, 128f, (x, y) =>
+        new Color(1f, 1f, 1f, AA(ClockHandInside(x, y, MinuteHand, 0.045f, 0f), 0.02f)));
+
+    /// <summary>The short hand, pointing at 12.</summary>
+    public static Sprite ClockHourHand => Build("ClockHourHand", 128, 128, 128f, (x, y) =>
+        new Color(1f, 1f, 1f, AA(ClockHandInside(x, y, HourHand, 0.06f, 0f), 0.02f)));
+
+    /// <summary>An empty electron slot: a thin ring with the faintest fill, an electron's size.</summary>
+    public static Sprite ElectronSlot => Build("ElectronSlot", 128, 128, 128f, (x, y) =>
+    {
+        float r = Mathf.Sqrt(x * x + y * y);
+        float ring = AA(0.07f - Mathf.Abs(r - 0.86f), 0.025f);
+        float fill = 0.14f * AA(0.86f - r, 0.03f);
+        return Gray(0.95f, Mathf.Max(ring, fill));
+    });
+
+    /// <summary>The Stability icon in two parts, so its nucleus can beat inside the ring: the ring...</summary>
+    public static Sprite StabilityRing => Build("StabilityRing", 128, 128, 128f, (x, y) =>
+    {
+        float r = Mathf.Sqrt(x * x + y * y);
+        return Gray(0.95f, AA(0.06f - Mathf.Abs(r - 0.84f), 0.025f));
+    });
+
+    /// <summary>...and the nucleus (the same seven nucleons as Stability).</summary>
+    public static Sprite StabilityCore => Build("StabilityCore", 128, 128, 128f, (x, y) =>
+    {
+        var n = new Vector3[7];
+        for (int i = 0; i < 6; i++)
+        {
+            float a = (i * 60f + 30f) * Mathf.Deg2Rad;
+            n[i] = new Vector3(Mathf.Cos(a) * 0.36f, Mathf.Sin(a) * 0.36f, i % 2 == 0 ? 1f : 0.65f);
+        }
+        n[6] = new Vector3(0f, 0f, 1f);
+        return Nucleons(x, y, n, 0.25f);
+    });
+
     /// <summary>Radiation trefoil (Radium / emitters).</summary>
     public static Sprite Trefoil => Build("Trefoil", 128, 128, 128f, (x, y) =>
     {
@@ -553,10 +692,28 @@ public static class ProcSprites
     });
 
     /// <summary>Lumpy cratered asteroid (3 variants). Surface is at roughly 0.42 world units from the center.</summary>
+    /// <summary>A dust grain's lumpy outline: its radius at angle 'th' (shared by its sprite and its outline).</summary>
+    static float AsteroidEdge(int variant, float th)
+    {
+        float p1 = 1.3f + variant * 2.1f, p2 = 0.4f + variant * 1.7f, p3 = 2.2f + variant * 0.9f;
+        return 0.84f + 0.06f * Mathf.Sin(3f * th + p1) + 0.04f * Mathf.Sin(5f * th + p2) + 0.025f * Mathf.Sin(9f * th + p3);
+    }
+
+    /// <summary>Just the edge of dust grain 'variant': a thin line around its shape (Insight seeing through it).</summary>
+    public static Sprite AsteroidOutline(int variant)
+    {
+        variant = Mathf.Abs(variant) % 3;
+        return Build("AsteroidOutline" + variant, 256, 256, 256f, (x, y) =>
+        {
+            float inside = AsteroidEdge(variant, Mathf.Atan2(y, x)) - Mathf.Sqrt(x * x + y * y);
+            return new Color(1f, 1f, 1f, AA(0.03f - Mathf.Abs(inside - 0.03f), 0.012f));
+        });
+    }
+
     public static Sprite Asteroid(int variant)
     {
         variant = Mathf.Abs(variant) % 3;
-        float p1 = 1.3f + variant * 2.1f, p2 = 0.4f + variant * 1.7f, p3 = 2.2f + variant * 0.9f;
+        float p1 = 1.3f + variant * 2.1f, p2 = 0.4f + variant * 1.7f;
         // Craters: x, y, radius
         Vector3[] craters =
         {
@@ -570,7 +727,7 @@ public static class ProcSprites
         {
             float r = Mathf.Sqrt(x * x + y * y);
             float th = Mathf.Atan2(y, x);
-            float edge = 0.84f + 0.06f * Mathf.Sin(3f * th + p1) + 0.04f * Mathf.Sin(5f * th + p2) + 0.025f * Mathf.Sin(9f * th + p3);
+            float edge = AsteroidEdge(variant, th);
             float inside = edge - r;
             float a = AA(inside, 0.015f);
             // Lit from the upper-left, darker toward the lower-right.

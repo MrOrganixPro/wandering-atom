@@ -26,12 +26,30 @@ public partial class GameUI
     class Entry
     {
         public string id, name, desc, tag;
+        public GameManager.UpgradeType? upgrade;   // the Power-ups tab: which one (for its character badge)
+        public int section = -1;                  // ...and which class it's listed under (see Sections)
         public Sprite sprite;
         public Color color;
         public Demo demo;
         public Attack attack;
         public bool Seen => Codex.Seen(id);
     }
+
+    /// <summary>The Power-ups tab's classes, in the order they're listed, each with its color.</summary>
+    static readonly (string en, string tr, Color color)[] Sections =
+    {
+        ("ESSENTIALS", "TEMEL", new Color(0.55f, 0.85f, 1f)),               // always on offer
+        ("EXTRAS", "EKSTRALAR", new Color(0.55f, 1f, 0.95f)),              // open to every atom too
+        ("RARE", "NADİR", new Color(0.85f, 0.6f, 1f)),
+        ("ATOM TRAITS", "ATOM ÖZELLİKLERİ", new Color(1f, 0.82f, 0.3f)),     // the Character cards
+        ("TRAIT EXCLUSIVE", "ÖZELLİĞE ÖZEL", new Color(0.5f, 1f, 0.7f)),    // only while playing that Character
+    };
+
+    static int SectionOf(GameManager.UpgradeType u) =>
+        GameManager.IsCharacter(u) ? 3
+        : GameManager.IsRare(u) ? 2
+        : GameManager.OwnerOf(u) != GameManager.Character.None ? 4
+        : GameManager.IsEssential(u) ? 0 : 1;
 
     static readonly Color RockColor = new Color(0.66f, 0.6f, 0.54f);
     static readonly Color WellColor = new Color(0.6f, 0.35f, 1f);
@@ -54,6 +72,9 @@ public partial class GameUI
     List<Entry> entries = new List<Entry>();
     bool indexOpen;
     int indexTab, selected, builtTab = -1;
+    int hoveredTile = -1;          // the pointer is over this tile (a highlight; clicking selects)
+    ScrollView indexScroll;        // the tiles scroll when they don't fit (the Power-ups tab's classes)
+    IconStage detailStage;         // the selected power-up's big icon, which plays its animation
 
     // Demo field.
     const float FieldW = 420f, FieldH = 230f;
@@ -75,11 +96,21 @@ public partial class GameUI
         var list = new List<Entry>();
         if (tab == 0)
         {
-            foreach (GameManager.UpgradeType u in System.Enum.GetValues(typeof(GameManager.UpgradeType)))
+            // By class; Trait Exclusive ones grouped by their Character (in the Character cards' order).
+            var all = new List<GameManager.UpgradeType>((GameManager.UpgradeType[])System.Enum.GetValues(typeof(GameManager.UpgradeType)));
+            all.Sort((a, b) =>
+            {
+                int c = SectionOf(a).CompareTo(SectionOf(b));
+                if (c == 0 && SectionOf(a) == 4) c = ((int)GameManager.OwnerOf(a)).CompareTo((int)GameManager.OwnerOf(b));
+                return c != 0 ? c : ((int)a).CompareTo((int)b);
+            });
+            foreach (GameManager.UpgradeType u in all)
             {
                 list.Add(new Entry
                 {
                     id = Codex.Upgrade(u),
+                    upgrade = u,
+                    section = SectionOf(u),
                     name = GameManager.UpgradeTitle(u),
                     desc = gm.IndexDescription(u),
                     tag = GameManager.IsCharacter(u) ? Loc.T("CHARACTER", "KARAKTER")
@@ -169,11 +200,18 @@ public partial class GameUI
         main.style.alignItems = Align.FlexStart;
         main.style.justifyContent = Justify.Center;
 
-        indexGrid = Row(main);
-        indexGrid.style.flexWrap = Wrap.Wrap;
+        indexScroll = new ScrollView(ScrollViewMode.Vertical);
+        indexScroll.style.width = 548;   // seven tiles across, and room for the scrollbar
+        indexScroll.style.height = Length.Percent(100);
+        indexScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+        indexScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+        indexScroll.mouseWheelScrollSize = 60f;
+        indexScroll.AddToClassList("index-scroll");                 // a thin, quiet scrollbar (Resources/IndexScroll.uss)
+        var scrollStyle = Resources.Load<StyleSheet>("IndexScroll");
+        if (scrollStyle != null) indexScroll.styleSheets.Add(scrollStyle);
+        main.Add(indexScroll);
+        indexGrid = Box(indexScroll);    // rows of tiles (and, on Power-ups, a title over each class)
         indexGrid.style.width = 520;
-        indexGrid.style.alignContent = Align.FlexStart;
-        indexGrid.style.justifyContent = Justify.FlexStart;
 
         var detail = Box(main);
         detail.style.width = 470;
@@ -193,6 +231,13 @@ public partial class GameUI
         detailIconHolder.style.height = 96;
         detailIconHolder.style.justifyContent = Justify.Center;
         detailIconHolder.style.alignItems = Align.Center;
+        detailIconHolder.pickingMode = PickingMode.Position;   // clicking the big icon plays it again
+        detailIconHolder.RegisterCallback<PointerDownEvent>(ev =>
+        {
+            if (ev.button != 0 || detailStage == null) return;
+            PlayStage(detailStage);
+            Sfx.Click();
+        });
         BuildPreview(detail);
         detailName = Text(detail, "", 30, true, Color.white, TextAnchor.MiddleCenter, true);
         detailName.style.marginTop = 10;
@@ -234,7 +279,7 @@ public partial class GameUI
         Text(e, label, 18, true, Color.white);
         tabCounts[index] = Text(e, "", 15, true, Dim);
         tabCounts[index].style.marginLeft = 10;
-        e.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) SetTab(index); });
+        e.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) { SetTab(index); Sfx.Click(); } });
         parent.Add(e);
         tabs[index] = e;
     }
@@ -307,22 +352,47 @@ public partial class GameUI
         builtTab = indexTab;
         indexGrid.Clear();
         tiles.Clear();
+        hoveredTile = -1;
         entries = BuildEntries(indexTab);
+        indexScroll.scrollOffset = Vector2.zero;
+        VisualElement row = null;
+        int rowSection = int.MinValue;
         for (int i = 0; i < entries.Count; i++)
         {
             int index = i;
             Entry en = entries[i];
+            if (row == null || en.section != rowSection)
+            {
+                // A new class: its title in its color with a line under it, then its own rows.
+                rowSection = en.section;
+                if (en.section >= 0) SectionTitle(indexGrid, en.section, row == null);
+                row = Row(indexGrid);
+                row.style.flexWrap = Wrap.Wrap;
+                row.style.alignContent = Align.FlexStart;
+                row.style.justifyContent = Justify.FlexStart;
+            }
             var tile = new VisualElement { pickingMode = PickingMode.Position };
             tile.style.width = tile.style.height = 64;
             tile.style.marginRight = tile.style.marginBottom = 10;
             tile.style.alignItems = Align.Center;
             tile.style.justifyContent = Justify.Center;
             Radius(tile, 10);
-            if (en.Seen) Icon(tile, en.sprite, 40, en.color);
+            if (en.Seen)
+            {
+                Icon(tile, en.sprite, 40, en.color);
+                if (en.upgrade.HasValue) OwnerBadge(tile, en.upgrade.Value, 20f, 2f);
+            }
             else Text(tile, "?", 30, true, WithAlpha(Color.white, 0.3f));
-            tile.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) Select(index); });
-            tile.RegisterCallback<PointerEnterEvent>(_ => Select(index));
-            indexGrid.Add(tile);
+            tile.RegisterCallback<PointerDownEvent>(ev =>
+            {
+                if (ev.button != 0) return;
+                Select(index);
+                PlayStage(detailStage);   // a power-up acts out its animation (and its sound)
+                Sfx.Click();              // (only if that made no sound)
+            });
+            tile.RegisterCallback<PointerEnterEvent>(_ => { hoveredTile = index; StyleTiles(); });
+            tile.RegisterCallback<PointerLeaveEvent>(_ => { if (hoveredTile == index) { hoveredTile = -1; StyleTiles(); } });
+            row.Add(tile);
             tiles.Add(tile);
         }
         for (int t = 0; t < TabCount; t++)
@@ -338,25 +408,90 @@ public partial class GameUI
         Select(selected, true);
     }
 
+    /// <summary>A class's title over its tiles: its name in its color, and a line of that color under it.</summary>
+    static void SectionTitle(VisualElement parent, int section, bool first)
+    {
+        var (en, tr, color) = Sections[section];
+        var t = Text(parent, Loc.T(en, tr), 17, true, color, TextAnchor.MiddleLeft);
+        t.style.letterSpacing = 4;
+        t.style.marginTop = first ? 0 : 14;
+        var line = Box(parent);
+        line.style.height = 2;
+        line.style.width = 510;
+        line.style.marginTop = 4;
+        line.style.marginBottom = 10;
+        line.style.backgroundColor = WithAlpha(color, 0.8f);
+        Radius(line, 1);
+    }
+
+    /// <summary>
+    /// Arrow keys up/down: the nearest tile in the next row that way (rows differ in length now,
+    /// split up by the class titles), so it goes where it looks like it should.
+    /// </summary>
+    int TileAbove(int from, int dir)
+    {
+        if (from < 0 || from >= tiles.Count) return from;
+        Rect a = tiles[from].worldBound;
+        int best = from;
+        float bestRow = float.MaxValue, bestX = float.MaxValue;
+        for (int k = 0; k < tiles.Count; k++)
+        {
+            Rect b = tiles[k].worldBound;
+            float dy = (b.center.y - a.center.y) * dir;
+            if (dy < a.height * 0.5f) continue;   // not in a row that way
+            float dx = Mathf.Abs(b.center.x - a.center.x);
+            if (dy < bestRow - 1f || (Mathf.Abs(dy - bestRow) <= 1f && dx < bestX)) { bestRow = dy; bestX = dx; best = k; }
+        }
+        return best;
+    }
+
+    /// <summary>Tiles: the selected one stands out; the one under the pointer is lit a little.</summary>
+    void StyleTiles()
+    {
+        for (int k = 0; k < tiles.Count; k++)
+        {
+            Entry en = entries[k];
+            bool on = k == selected, hover = k == hoveredTile && !on;
+            float bg = on ? 0.28f : hover ? 0.18f : 0.1f;
+            tiles[k].style.backgroundColor = en.Seen ? WithAlpha(en.color, bg) : WithAlpha(Panel, on ? 1f : hover ? 0.85f : 0.7f);
+            Color edge = on ? Color.white : WithAlpha(en.Seen ? en.color : Color.white, hover ? 0.7f : 0.25f);
+            Border(tiles[k], on ? 3f : hover ? 2f : 1.5f, edge);
+        }
+    }
+
+    /// <summary>Selects from the keyboard, scrolling the list so the tile is on show.</summary>
+    void SelectInView(int i)
+    {
+        Select(i);
+        if (selected >= 0 && selected < tiles.Count) indexScroll.ScrollTo(tiles[selected]);
+    }
+
     void Select(int i, bool force = false)
     {
         if (i < 0 || i >= entries.Count || (i == selected && !force)) return;
         selected = i;
-        for (int k = 0; k < tiles.Count; k++)
-        {
-            Entry en = entries[k];
-            bool on = k == selected;
-            tiles[k].style.backgroundColor = en.Seen ? WithAlpha(en.color, on ? 0.28f : 0.1f) : WithAlpha(Panel, on ? 1f : 0.7f);
-            Border(tiles[k], on ? 3f : 1.5f, on ? Color.white : WithAlpha(en.Seen ? en.color : Color.white, 0.25f));
-        }
+        StyleTiles();
 
         Entry e = entries[selected];
         detailIconHolder.Clear();
+        detailStage = null;
         bool seen = e.Seen;
         bool showDemo = seen && e.demo != Demo.None;
         Show(previewBox, showDemo);
         Show(detailIconHolder, !showDemo);
-        if (seen) { if (!showDemo) Icon(detailIconHolder, e.sprite, 88, e.color); }
+        if (seen)
+        {
+            if (!showDemo && e.upgrade.HasValue)
+            {
+                // The same stage as on the upgrade screen, shown bigger (its badge kept to size).
+                const float Big = 88f;
+                float sc = Big / StageSize;
+                detailStage = BuildStage(detailIconHolder, e.upgrade.Value, e.color);
+                SetScale(detailStage.root, sc);
+                OwnerBadge(detailStage.root, e.upgrade.Value, 32f / sc, -12f / sc);
+            }
+            else if (!showDemo) Icon(detailIconHolder, e.sprite, 88, e.color);
+        }
         else Text(detailIconHolder, "?", 80, true, WithAlpha(Color.white, 0.25f));
         detailTag.text = seen ? e.tag : "";
         detailName.text = seen ? e.name : "???";
@@ -446,10 +581,10 @@ public partial class GameUI
             if (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame || kb.iKey.wasPressedThisFrame) CloseIndex();
             else if (kb.tabKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame) SetTab((indexTab + 1) % TabCount);
             else if (kb.qKey.wasPressedThisFrame) SetTab((indexTab + TabCount - 1) % TabCount);
-            else if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame) Select(Mathf.Min(selected + 1, entries.Count - 1));
-            else if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame) Select(Mathf.Max(selected - 1, 0));
-            else if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame) Select(Mathf.Min(selected + 7, entries.Count - 1));
-            else if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame) Select(Mathf.Max(selected - 7, 0));
+            else if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame) SelectInView(Mathf.Min(selected + 1, entries.Count - 1));
+            else if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame) SelectInView(Mathf.Max(selected - 1, 0));
+            else if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame) SelectInView(TileAbove(selected, 1));
+            else if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame) SelectInView(TileAbove(selected, -1));
         }
 
         gm.OverlayOpen = AnyOverlay;
@@ -459,6 +594,7 @@ public partial class GameUI
         if (!indexOpen) return;
         if (builtTab != indexTab) RebuildGrid();
         UpdateDemo(Time.unscaledDeltaTime);
+        UpdateStage(detailStage, Time.unscaledDeltaTime);
     }
 
     // ----------------------------------------------------------------- demo

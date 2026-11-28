@@ -241,6 +241,29 @@ public partial class GameUI : MonoBehaviour
         return p;
     }
 
+    /// <summary>
+    /// A character-only upgrade shows its character as a small badge in the top-right corner of
+    /// 'host' ('inset' from the corner; negative hangs it over the edge). Nothing for the rest.
+    /// </summary>
+    static void OwnerBadge(VisualElement host, GameManager.UpgradeType u, float size, float inset)
+    {
+        GameManager.Character owner = GameManager.OwnerOf(u);
+        if (owner == GameManager.Character.None) return;
+        GameManager.UpgradeType card = GameManager.CharacterCard(owner);
+        Color c = GameManager.UpgradeColor(card);
+        var badge = Box(host);
+        badge.pickingMode = PickingMode.Ignore;
+        badge.style.position = Position.Absolute;
+        badge.style.top = badge.style.right = inset;
+        badge.style.width = badge.style.height = size;
+        badge.style.alignItems = Align.Center;
+        badge.style.justifyContent = Justify.Center;
+        badge.style.backgroundColor = new Color(Panel.r, Panel.g, Panel.b, 0.95f);
+        Radius(badge, size * 0.5f);
+        Border(badge, Mathf.Max(1f, size * 0.06f), WithAlpha(c, 0.85f));
+        Icon(badge, IconFor(card), size * 0.66f, c).pickingMode = PickingMode.Ignore;
+    }
+
     static void Border(VisualElement e, float width, Color c)
     {
         e.style.borderLeftWidth = e.style.borderRightWidth = e.style.borderTopWidth = e.style.borderBottomWidth = width;
@@ -299,7 +322,7 @@ public partial class GameUI : MonoBehaviour
         if (key != null) Keycap(e, key, 24, WithAlpha(fg, 0.75f)).style.marginLeft = 16;
         e.RegisterCallback<PointerEnterEvent>(_ => b.hover = true);
         e.RegisterCallback<PointerLeaveEvent>(_ => b.hover = false);
-        e.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) onClick(); });
+        e.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) { onClick(); Sfx.Click(); } });
         parent.Add(e);
         b.root = e;
         buttons.Add(b);
@@ -355,6 +378,7 @@ public partial class GameUI : MonoBehaviour
         Border(tile, GameManager.IsCharacter(u) ? 2f : 1f, WithAlpha(c, GameManager.IsCharacter(u) ? 0.9f : 0.45f));
         Radius(tile, 8);
         Icon(tile, IconFor(u), 26, c);
+        OwnerBadge(tile, u, 17f, -6f);
         if (n > 1)
         {
             var count = Text(tile, n.ToString(), 13, true, Color.white);
@@ -424,7 +448,7 @@ public partial class GameUI : MonoBehaviour
             bar.style.backgroundColor = WithAlpha(Color.white, 0.8f);
             Radius(bar, 1.5f);
         }
-        pauseButton.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) gm.Pause(); });
+        pauseButton.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) { gm.Pause(); Sfx.Click(); } });
         right.Add(pauseButton);
 
         // Bottom-middle: speed as a row of speed-upgrade arrows that fills up like a bar
@@ -527,7 +551,7 @@ public partial class GameUI : MonoBehaviour
         e.style.backgroundColor = on ? WithAlpha(Pickup.OrbColor, 0.9f) : WithAlpha(Panel, 0.7f);
         var l = Text(e, code, 17, true, on ? Ink : Dim);
         l.style.textShadow = new TextShadow { color = Color.clear };
-        e.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) Loc.Current = lang; });
+        e.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) { Loc.Current = lang; Sfx.Click(); } });
         parent.Add(e);
     }
 

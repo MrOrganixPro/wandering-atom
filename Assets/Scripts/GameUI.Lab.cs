@@ -11,7 +11,7 @@ using UnityEngine.UIElements;
 /// characters fan out of Mutations. Beams link the nodes: dashed while locked, dim once open,
 /// glowing with flowing particles once researched. Researching sends a data pulse from the
 /// core along the beams; when it lands the node bursts and the nodes it opens light up.
-/// Also here: the character chooser on PLAY and the Research Data payout on game over.
+/// Also here: the Research Data payout on game over (the character chooser is in GameUI.Chooser).
 /// </summary>
 public partial class GameUI
 {
@@ -92,8 +92,8 @@ public partial class GameUI
         (LabPerk.NobleBlast, 4, -4f, false, LabCharUpgradeRadius),
         (LabPerk.ConductSuper, 4, -12f, false, LabCharUpgradeRadius),
         (LabPerk.ConductPlating, 4, -20f, false, LabCharUpgradeRadius),
-        (LabPerk.HalogenHunter, 4, -28f, false, LabCharUpgradeRadius),
-        (LabPerk.HalogenCorrosion, 4, -36f, false, LabCharUpgradeRadius),
+        (LabPerk.HalogenReactivity, 4, -28f, false, LabCharUpgradeRadius),
+        (LabPerk.HalogenElectronegativity, 4, -36f, false, LabCharUpgradeRadius),
         (LabPerk.AlkaliViolent, 4, -44f, false, LabCharUpgradeRadius),
         (LabPerk.AlkaliBoomerang, 4, -52f, false, LabCharUpgradeRadius),
     };
@@ -123,10 +123,6 @@ public partial class GameUI
     bool labDragging, labDragMoved;
     int labPressNode = -1;          // the node the press started on (researched on release, if not dragged)
 
-    VisualElement chooserScreen, chooserRow;
-    bool chooserOpen;
-    int chooserOpenedFrame;
-
     // Game over payout
     VisualElement payoutBox, payoutTotalRow;
     Label payoutTotal, payoutNote;
@@ -134,11 +130,6 @@ public partial class GameUI
 
     static readonly string[] BranchNamesEn = { "ATOM", "FIELD", "DISCOVERIES" };
     static readonly string[] BranchNamesTr = { "ATOM", "ALAN", "KEŞİFLER" };
-
-    public static void OpenChooser()
-    {
-        if (instance != null) instance.ShowChooser();
-    }
 
     bool AnyOverlay => indexOpen || labOpen || chooserOpen;
 
@@ -172,8 +163,8 @@ public partial class GameUI
             case LabPerk.RadiantWaves: return Loc.T("DECAY WAVES", "BOZUNMA DALGALARI");
             case LabPerk.ConductSuper: return Loc.T("SUPERCONDUCTOR", "SÜPERİLETKEN");
             case LabPerk.ConductPlating: return Loc.T("ELECTROPLATING", "ELEKTROKAPLAMA");
-            case LabPerk.HalogenHunter: return Loc.T("RADICAL HUNTER", "RADİKAL AVCISI");
-            case LabPerk.HalogenCorrosion: return Loc.T("CORROSION", "AŞINDIRMA");
+            case LabPerk.HalogenReactivity: return Loc.T("INCREASED REACTIVITY", "ARTAN REAKTİVİTE");
+            case LabPerk.HalogenElectronegativity: return Loc.T("ELECTRONEGATIVITY", "ELEKTRONEGATİFLİK");
             case LabPerk.AlkaliViolent: return Loc.T("VIOLENT REACTION", "ŞİDDETLİ TEPKİME");
             case LabPerk.AlkaliBoomerang: return Loc.T("BOOMERANG", "BUMERANG");
             default: return GameManager.UpgradeTitle(GameManager.CharacterCard(Lab.CharacterOf(p)));
@@ -195,8 +186,8 @@ public partial class GameUI
             case LabPerk.RadiantWaves: return GameManager.Character.Spaceship;
             case LabPerk.ConductSuper:
             case LabPerk.ConductPlating: return GameManager.Character.Conductive;
-            case LabPerk.HalogenHunter:
-            case LabPerk.HalogenCorrosion: return GameManager.Character.Halogen;
+            case LabPerk.HalogenReactivity:
+            case LabPerk.HalogenElectronegativity: return GameManager.Character.Halogen;
             case LabPerk.AlkaliViolent:
             case LabPerk.AlkaliBoomerang: return GameManager.Character.Alkali;
             default: return GameManager.Character.None;
@@ -230,9 +221,10 @@ public partial class GameUI
             case LabPerk.ConductSuper: return Loc.T("Conductive: every level starts fully charged.", "İletken: her bölüme tam yüklü başlar.");
             case LabPerk.ConductPlating: return Loc.T("Conductive: enemies destroyed by zaps sometimes drop an electron.",
                                                       "İletken: şokla yok edilen düşmanlar bazen elektron düşürür.");
-            case LabPerk.HalogenHunter: return Loc.T("Halogen: free radicals drift toward you.", "Halojen: serbest radikaller sana doğru sürüklenir.");
-            case LabPerk.HalogenCorrosion: return Loc.T("Halogen: enemies inside your electron cloud slow down.",
-                                                        "Halojen: elektron bulutuna giren düşmanlar yavaşlar.");
+            case LabPerk.HalogenReactivity: return Loc.T("Halogen: its power also works one electron short of a halogen.",
+                                                         "Halojen: gücü bir halojenden bir elektron eksikken de çalışır.");
+            case LabPerk.HalogenElectronegativity: return Loc.T("Halogen: while its power is on, every electron survives one extra hit (renewed each time it comes on).",
+                                                                "Halojen: gücü açıkken her elektron bir darbeye daha dayanır (her açılışta yenilenir).");
             case LabPerk.AlkaliViolent: return Loc.T("Alkali Metal: the blast leaves a fire for 1s that destroys enemies entering it.",
                                                      "Alkali Metal: patlama 1 sn boyunca içine gireni yok eden bir ateş bırakır.");
             case LabPerk.AlkaliBoomerang: return Loc.T("Alkali Metal: the electron destroys enemies on its way back too.",
@@ -266,8 +258,8 @@ public partial class GameUI
             case LabPerk.RadiantWaves: return ProcSprites.Ring;
             case LabPerk.ConductSuper: return ProcSprites.Bolt;
             case LabPerk.ConductPlating: return ProcSprites.Electron;
-            case LabPerk.HalogenHunter: return ProcSprites.Shard;
-            case LabPerk.HalogenCorrosion: return ProcSprites.Spiky;
+            case LabPerk.HalogenReactivity: return ProcSprites.Spiky;      // reactive
+            case LabPerk.HalogenElectronegativity: return ProcSprites.Link;   // a bond held fast
             case LabPerk.AlkaliViolent: return ProcSprites.Ring;
             case LabPerk.AlkaliBoomerang: return ProcSprites.Arrow;
             default: return IconFor(GameManager.CharacterCard(Lab.CharacterOf(p)));
@@ -1191,89 +1183,6 @@ public partial class GameUI
         const float dash = 0.05f, gap = 0.045f;
         for (float t = a; t < b; t += dash + gap)
             StrokeLink(p, l, t, Mathf.Min(b, t + dash), width, col);
-    }
-
-    // ------------------------------------------------------------- chooser
-
-    void BuildChooser()
-    {
-        chooserScreen = Layer(root);
-        chooserScreen.style.backgroundColor = new Color(0f, 0f, 0.02f, 0.88f);
-        var col = Column(chooserScreen, 24f);
-        var t = Text(col, Loc.T("START AS", "NE OLARAK BAŞLA"), 40, true, Color.white);
-        t.style.letterSpacing = 6;
-        Text(col, Loc.T("Characters you researched in the Lab", "Laboratuvarda araştırdığın karakterler"), 16, false, Dim).style.marginTop = 4;
-        chooserRow = Row(col);
-        chooserRow.style.marginTop = 30;
-        chooserRow.style.justifyContent = Justify.Center;
-        chooserRow.style.flexWrap = Wrap.Wrap;   // up to seven cards
-        chooserRow.style.maxWidth = 1100;
-        var bottom = Column(chooserScreen, 80f);
-        Button(bottom, null, Loc.T("BACK", "GERİ"), "ESC", Dim, false, HideChooser);
-        Show(chooserScreen, false);
-    }
-
-    void ShowChooser()
-    {
-        if (chooserOpen || labOpen || indexOpen) return;
-        chooserOpen = true;
-        chooserOpenedFrame = Time.frameCount;   // the key that opened it must not also pick
-        chooserRow.Clear();
-        AddChooserCard(GameManager.Character.None);
-        foreach (GameManager.Character c in Lab.Characters)
-            if (Lab.CharacterUnlocked(c)) AddChooserCard(c);
-        Sfx.Play("uiOpen", 0.5f);
-    }
-
-    void HideChooser()
-    {
-        chooserOpen = false;
-    }
-
-    void AddChooserCard(GameManager.Character c)
-    {
-        bool normal = c == GameManager.Character.None;
-        GameManager.UpgradeType card = GameManager.CharacterCard(c);
-        Color col = normal ? Pickup.OrbColor : GameManager.UpgradeColor(card);
-        var e = new VisualElement { pickingMode = PickingMode.Position };
-        e.style.width = 190;
-        e.style.height = 220;
-        e.style.marginLeft = e.style.marginRight = 10;
-        e.style.marginTop = e.style.marginBottom = 8;
-        e.style.alignItems = Align.Center;
-        e.style.justifyContent = Justify.Center;
-        e.style.backgroundColor = WithAlpha(Panel, 0.9f);
-        Radius(e, 14);
-        Border(e, 2f, WithAlpha(col, 0.6f));
-        Icon(e, normal ? ProcSprites.Electron : IconFor(card), 70, col);
-        var name = Text(e, normal ? Loc.T("ATOM", "ATOM") : GameManager.UpgradeTitle(card), 20, true, col, TextAnchor.MiddleCenter, true);
-        name.style.marginTop = 12;
-        name.style.maxWidth = 180;
-        var sub = Text(e, normal ? Loc.T("The usual start", "Her zamanki başlangıç") : Loc.T("Researched", "Araştırıldı"), 14, false, Dim);
-        sub.style.marginTop = 4;
-        if (normal) Keycap(e, Loc.T("SPACE", "BOŞLUK"), 22).style.marginTop = 10;
-        e.RegisterCallback<PointerEnterEvent>(_ => { Border(e, 3f, col); e.style.scale = new Scale(new Vector3(1.05f, 1.05f, 1f)); });
-        e.RegisterCallback<PointerLeaveEvent>(_ => { Border(e, 2f, WithAlpha(col, 0.6f)); e.style.scale = new Scale(Vector3.one); });
-        e.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) ChooseStart(c); });
-        chooserRow.Add(e);
-    }
-
-    void ChooseStart(GameManager.Character c)
-    {
-        HideChooser();
-        gm.OverlayOpen = false;
-        gm.StartRun(c);
-    }
-
-    void UpdateChooser()
-    {
-        if (chooserScreen == null) return;
-        Show(chooserScreen, chooserOpen);
-        if (!chooserOpen) return;
-        var kb = Keyboard.current;
-        if (kb == null || Time.frameCount == chooserOpenedFrame) return;
-        if (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame) HideChooser();
-        else if (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) ChooseStart(GameManager.Character.None);
     }
 
     // ------------------------------------------------------- game over payout

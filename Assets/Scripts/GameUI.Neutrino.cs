@@ -177,7 +177,7 @@ public partial class GameUI
         unlocks.Add(u);
 
         neutrinoCounterPop = 1f;
-        Sfx.Play("charge", 0.55f);
+        Sfx.Play("neutrinoLand", 0.8f);   // as it's spent, not when it reaches the petal
         hoverShown = -99;   // refresh the panel if it's open on this petal
         return true;
     }
@@ -221,7 +221,6 @@ public partial class GameUI
                 u.arrived = true;
                 u.head.style.opacity = 0f;
                 foreach (var d in u.trail) d.style.opacity = 0f;
-                Sfx.Play("neutrinoLand", 0.8f);
             }
 
             // ---- The lock breaks.
