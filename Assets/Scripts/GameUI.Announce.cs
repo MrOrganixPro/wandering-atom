@@ -2,14 +2,15 @@ using UnityEngine;
 using UnityEngine.UIElements;
 
 /// <summary>
-/// Big warning banner for level events (Gamma Rain): slams in, blinks with hazard bars on both
-/// sides for its duration, then fades. Only counts down while playing (freezes when paused).
+/// Big banner for level events (Gamma Rain, a full energy level, Second Wind): slams in with one
+/// white flash, hazard bars sliding out on both sides, then fades out slowly over its duration. Only counts down while playing (freezes when paused).
 /// </summary>
 public partial class GameUI
 {
     VisualElement announce, announceBarL, announceBarR;
     Label announceTitle;
     float announceAge = 99f, announceLife = 1f;
+    Color announceColor = Color.white;
     bool announceBeeps;
 
     /// <summary>
@@ -52,7 +53,7 @@ public partial class GameUI
     void ShowAnnounce(string title, Color color, float duration, string sound)
     {
         announceTitle.text = title;
-        announceTitle.style.color = color;
+        announceColor = color;
         foreach (var bar in new[] { announceBarL, announceBarR })
             foreach (var chevron in bar.Children()) chevron.style.backgroundColor = color;
         announceLife = Mathf.Max(0.5f, duration);
@@ -81,10 +82,16 @@ public partial class GameUI
 
         float slam = Mathf.Clamp01(announceAge / 0.18f);
         float s = Mathf.Lerp(1.6f, 1f, slam);
-        float fade = Mathf.Clamp01((announceLife + 0.4f - announceAge) / 0.4f);
-        bool blink = Mathf.Repeat(announceAge * 4f, 1f) < 0.7f;
-        announce.style.opacity = slam * fade * (blink || announceAge > announceLife ? 1f : 0.45f);
-        announce.style.scale = new Scale(new Vector3(s, s, 1f));
+        // One flash as it lands (white-hot, cooling to its color), then a slow fade for the rest of its life.
+        float flash = 1f - Mathf.Clamp01((announceAge - 0.12f) / 0.35f);
+        flash *= flash;
+        float k = Mathf.Clamp01((announceAge - 0.3f) / (announceLife + 0.1f));
+        announce.style.opacity = slam * (1f - Mathf.Pow(k, 1.6f));
+        announce.style.scale = new Scale(new Vector3(s + 0.06f * flash, s + 0.06f * flash, 1f));
+        Color c = Color.Lerp(announceColor, Color.white, 0.85f * flash);
+        announceTitle.style.color = c;
+        foreach (var bar in new[] { announceBarL, announceBarR })
+            foreach (var chevron in bar.Children()) chevron.style.backgroundColor = c;
         float slide = Mathf.Repeat(announceAge * 40f, 20f);
         announceBarL.style.translate = new Translate(-slide, 0f);
         announceBarR.style.translate = new Translate(slide, 0f);

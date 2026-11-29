@@ -28,7 +28,7 @@ public partial class GameUI
         Split,       // New Orbital: the electron opens into two empty slots, then closes back
         Bind,        // Electron Binding: two electrons held to a core by bonds that strengthen
         Grow,        // Bigger Electrons: a small electron swells up
-        Volley,      // Radiant, Decay Rate: shots fly out left and right, then up and down
+        Volley,      // Radiant, Decay Rate: a shot from each of the trefoil's three blades, one after another
         Stretch,     // Longer Throw: the arrow's shaft lengthens, the head pushing ahead
         Boost,       // Booster: winds back, then lunges forward in a burst of flame
         Recycle,     // the Recyclers: the icon parts into the electrons it takes, then they merge back
@@ -39,7 +39,7 @@ public partial class GameUI
         Tug,         // Stronger Pull: the electron is yanked inward twice, wobbling
         Grasp,       // Wider Grasp: the reach grows (like Pickup Range) while bits are pulled in to it
         Snatch,      // Radical Snatch: a free radical darts in and is caught mid-flight
-        Burst,       // Alkali Metal: the star flares and bursts like its throw's explosion
+        Burst,       // Alkali Metal: the star flares and bursts like its throw's explosion, turning once
         Clock,       // Quick Recovery: the timer's hands sweep round (time flies), fast then slowing
         SeeThrough,  // Insight: the dust grain turns to a bright outline, seen through, then solid again
     }
@@ -88,7 +88,17 @@ public partial class GameUI
         }
     }
 
-    /// <summary>Seconds the animation lasts.</summary>
+    /// <summary>
+    /// How much faster than as written every upgrade animation runs. AnimLength and the cues are
+    /// in animation time; a stage's clock runs this much faster than real time. Sounds timed to an
+    /// animation are built at the same pace (Sfx.UpgradeAnimPace).
+    /// </summary>
+    const float AnimSpeed = 1f / Sfx.UpgradeAnimPace;
+
+    /// <summary>Real seconds an animation takes to play.</summary>
+    static float AnimSeconds(IconAnim a) => AnimLength(a) / AnimSpeed;
+
+    /// <summary>The animation's length in animation time (see AnimSpeed).</summary>
     static float AnimLength(IconAnim a)
     {
         switch (a)
@@ -104,8 +114,8 @@ public partial class GameUI
             case IconAnim.Orbits: return 1.1f;
             case IconAnim.Split: return 0.95f;
             case IconAnim.Bind: return 1.15f;
-            case IconAnim.Grow: return 0.8f;
-            case IconAnim.Volley: return VolleySecond + VolleyFlight + 0.05f;
+            case IconAnim.Grow: return 1.1f;
+            case IconAnim.Volley: return VolleyGap * (VolleyBlades.Length - 1) + VolleyFlight + 0.05f;
             case IconAnim.Stretch: return 0.8f;
             case IconAnim.Boost: return 0.75f;
             case IconAnim.Recycle: return 1.1f;
@@ -136,8 +146,8 @@ public partial class GameUI
             case GameManager.UpgradeType.Regeneration:
             case GameManager.UpgradeType.Resonance: volume = 0.55f; return "heartbeat";   // lub-dub with the beats
             case GameManager.UpgradeType.Torque:
-            case GameManager.UpgradeType.AngularMomentum:
-            case GameManager.UpgradeType.Challenger: volume = 0.45f; return "whirr";      // spun up, winding down
+            case GameManager.UpgradeType.AngularMomentum: volume = 0.45f; return "whirr"; // spun up, winding down
+            case GameManager.UpgradeType.Challenger: volume = 0.5f; return "ionWhirl";    // its three particles racing round
             case GameManager.UpgradeType.AlkaliReload: volume = 0.5f; return "clockTicks"; // ticks with the hand, a ding as it stops
             case GameManager.UpgradeType.TurretRange:
             case GameManager.UpgradeType.HopRange:
@@ -149,7 +159,7 @@ public partial class GameUI
             case GameManager.UpgradeType.Sluggish:
             case GameManager.UpgradeType.Insight: volume = 0.5f; return "shimmer";       // lighting up
             case GameManager.UpgradeType.Orbital:
-            case GameManager.UpgradeType.BallArmor:
+            case GameManager.UpgradeType.BallArmor: volume = 0.55f; return "clickOpen";   // a click apart (then "clickLock": see AnimCue)
             case GameManager.UpgradeType.BallSize: volume = 0.5f; return "electronSplit"; // apart (then "electronMerge": see AnimCue)
             case GameManager.UpgradeType.Speed:
             case GameManager.UpgradeType.AlkaliRange:
@@ -169,8 +179,9 @@ public partial class GameUI
     }
 
     /// <summary>
-    /// A second sound later in an upgrade's animation (none for most): the electron upgrades
-    /// come back together with "electronMerge", each at the moment its own animation does.
+    /// A second sound later in an upgrade's animation (none for most): New Orbital and Electron
+    /// Binding lock back together with "clickLock", Electron Size peaks with "electronMerge", each
+    /// at the moment its own animation does.
     /// </summary>
     static void AnimCue(GameManager.UpgradeType u, IconStage st)
     {
@@ -179,7 +190,7 @@ public partial class GameUI
         {
             case GameManager.UpgradeType.Orbital: at = 0.78f * AnimLength(IconAnim.Split); break;   // the slots merge
             case GameManager.UpgradeType.BallArmor: at = 0.86f * AnimLength(IconAnim.Bind); break;  // the pair folds in
-            case GameManager.UpgradeType.BallSize: at = 0.61f * AnimLength(IconAnim.Grow); break;   // it peaks past full size (the overshoot's top)
+            case GameManager.UpgradeType.BallSize: at = 0.54f * GrowEnd * AnimLength(IconAnim.Grow); break;   // it peaks past full size (the overshoot's top)
             case GameManager.UpgradeType.Speed:
                 st.cues = new[] { 0.42f * AnimLength(IconAnim.Dash) };   // coming back in from the left
                 return;                                                   // (the same whoosh)
@@ -195,19 +206,29 @@ public partial class GameUI
             default: return;
         }
         st.cues = new[] { at };
-        st.cueSound = "electronMerge";
-        st.cueVolume = 0.5f;
+        bool latch = u == GameManager.UpgradeType.Orbital || u == GameManager.UpgradeType.BallArmor;
+        st.cueSound = latch ? "clickLock" : "electronMerge";
+        st.cueVolume = latch ? 0.6f : 0.5f;
     }
 
     const float DashReach = 70f;          // Speed: how far out it runs (px from the center, either side)
     const int DashGhosts = 2;             // ...and the fading copies trailing behind it
     const int RepelSparks = 6;
     const int OrbitTrail = 4;             // Lonely Ion: dots behind each racing particle
+    // ...and where on its orbit each one starts: the orbits are tilted 0, 60 and 120 degrees, so
+    // these put the three a third of a turn apart (at 0, 240 and 120 degrees), never side by side.
+    static readonly float[] OrbitStart = { 0f, Mathf.PI, 0f };
+    const float GrowRest = 0.45f;         // Electron Size: its resting size (of the icon's)...
+    const float GrowEnd = 0.55f;          // ...grown (past full size, settling) by this far into it...
+    const float GrowBack = 0.8f;          // ...held at full size until here, then easing back to rest
     const float SplitApart = 17f;         // New Orbital: each empty slot's distance from the center (px)
     const float BindApart = 30f;          // Electron Binding: each electron's distance from the core (px)
     const float BindElectron = 0.42f;     // ...their size (of the icon's), and the core's
     const float BindCore = 0.32f;
-    const float VolleySecond = 0.38f;     // Radiant / Decay Rate: when the up-down pair fires
+    const float VolleyGap = 0.12f;        // Radiant / Decay Rate: seconds between the blades' shots
+    // ...the blades they leave from, in firing order (degrees, as drawn in ProcSprites.Trefoil):
+    // top, lower right, lower left, so they go round clockwise.
+    static readonly float[] VolleyBlades = { 90f, 330f, 210f };
     const float VolleyFlight = 0.34f;     // ...how long a shot flies
     const float VolleyReach = 62f;        // ...and how far (px from the center)
     const float StretchMore = 26f;        // Longer Throw: how much longer the arrow gets (px)
@@ -235,9 +256,10 @@ public partial class GameUI
     const int BurstSparks = 8;
 
     const float StageSize = 62f;          // the icon's size on a petal (px)
-    const float OfferStagger = 0.16f;     // seconds between the offers popping in (first round's pace)
+    const float OfferGap = -0.2f;         // the next offer pops in this long after the one before finishes
+                                          // (negative: it overlaps the end of the last one a little)
     const float OfferFirstDelay = 0.06f;  // after the atom bursts open, before the first one
-    const float AppearPopTime = 0.3f;     // the pop-in itself
+    const float AppearPopTime = 0.22f;     // the pop-in itself
 
     class IconStage
     {
@@ -252,6 +274,7 @@ public partial class GameUI
         public float volume;
         public float[] cues;              // more plays of the sound, at these seconds in (ascending)
         public int nextCue;
+        public bool mute;                 // playing without its sounds (a hover replay)
         public string cueSound;           // what the cues play (null: the stage's own sound)
         public float cueVolume;
         public bool soundOnCue;           // only at the cues, not as it starts
@@ -367,13 +390,15 @@ public partial class GameUI
                 st.glow = Layer(st.root, ProcSprites.Glow, StageSize * 1.5f, StageSize * 1.5f, color);
                 st.glow.style.opacity = 0f;
                 st.icon = Layer(st.root, IconFor(u), StageSize, StageSize, color);
+                SetScale(st.icon, GrowRest);   // it rests small: the animation only ever grows it
+                SetScale(st.glow, GrowRest);
                 break;
             case IconAnim.Volley:
             {
-                // Four shots under the icon, built like the atom's own: a soft stretched glow
-                // with a thin bright core. Left, right, then up, down.
-                st.extra = new VisualElement[4];
-                for (int i = 0; i < 4; i++)
+                // A shot per blade, under the icon, built like the atom's own: a soft stretched
+                // glow with a thin bright core, turned to fly straight out along its blade.
+                st.extra = new VisualElement[VolleyBlades.Length];
+                for (int i = 0; i < VolleyBlades.Length; i++)
                 {
                     var shot = Layer(st.root, null, 18f, 9f, color);
                     var glow = Layer(shot, ProcSprites.Glow, 18f, 9f, WithAlpha(color, 0.5f));
@@ -382,12 +407,14 @@ public partial class GameUI
                     var core = Layer(shot, ProcSprites.Ball, 10f, 3f, Color.Lerp(color, Color.white, 0.55f));
                     core.style.left = 4f;
                     core.style.top = 3f;
-                    if (i >= 2) shot.style.rotate = new Rotate(90f);
+                    shot.style.rotate = new Rotate(-VolleyBlades[i]);   // (screen angles run clockwise)
                     shot.style.opacity = 0f;
                     st.extra[i] = shot;
                 }
                 st.icon = Layer(st.root, IconFor(u), StageSize, StageSize, color);
-                st.cues = new[] { VolleySecond };
+                var cues = new float[VolleyBlades.Length - 1];
+                for (int i = 1; i < VolleyBlades.Length; i++) cues[i - 1] = i * VolleyGap;   // a shot sound for each
+                st.cues = cues;
                 break;
             }
             case IconAnim.Stretch:
@@ -531,7 +558,7 @@ public partial class GameUI
             {
                 // As many electrons as the recycler takes for one quantum / one stability.
                 int n = Mathf.Clamp(u == GameManager.UpgradeType.CoinRecycler ? gm.OrbsPerRecycledCoin : gm.OrbsPerRecycledHeart, 1, 10);
-                st.sound = Sfx.RecycleOutKey(n, AnimLength(IconAnim.Recycle));   // a blip per electron, as they burst out
+                st.sound = Sfx.RecycleOutKey(n, AnimSeconds(IconAnim.Recycle));   // a blip per electron, as they burst out
                 st.volume = 0.5f;
                 st.extra = new VisualElement[n];
                 for (int i = 0; i < n; i++)
@@ -585,22 +612,25 @@ public partial class GameUI
     }
 
     /// <summary>Starts (or restarts) a stage's animation, with its sound.</summary>
-    static void PlayStage(IconStage st)
+    /// <summary>Starts (or restarts) a stage's animation; with its sounds unless 'sound' is false.</summary>
+    static void PlayStage(IconStage st, bool sound = true)
     {
         if (st == null || st.kind == IconAnim.None) return;
         st.t = 0f;
         st.nextCue = 0;
-        if (st.sound != null && !st.soundOnCue) Sfx.Play(st.sound, st.volume);
+        st.mute = !sound;
+        if (sound && st.sound != null && !st.soundOnCue) Sfx.Play(st.sound, st.volume);
     }
 
     /// <summary>Moves a playing stage on by 'dt' seconds; puts it back at rest when it ends.</summary>
     static void UpdateStage(IconStage st, float dt)
     {
         if (st == null || st.t < 0f) return;
-        st.t += dt;
+        st.t += dt * AnimSpeed;
         while (st.cues != null && st.nextCue < st.cues.Length && st.t >= st.cues[st.nextCue])
         {
             st.nextCue++;
+            if (st.mute) continue;
             if (st.cueSound != null) Sfx.Play(st.cueSound, st.cueVolume);
             else if (st.sound != null) Sfx.Play(st.sound, st.volume);
         }
@@ -681,7 +711,7 @@ public partial class GameUI
             {
                 // Each particle appears on its orbit already racing, covers about one and a
                 // quarter turns slowing all the way (like the spins), and fades out. Orbits start
-                // a third apart.
+                // a third of a turn apart (see OrbitStart).
                 float fade = Mathf.Clamp01(k / 0.1f) * Mathf.Clamp01((1f - k) / 0.2f);
                 float travel = Mathf.PI * 2.5f * (1f - Mathf.Pow(1f - k, 4f));
                 float speed = Mathf.PI * 2.5f * 4f * Mathf.Pow(1f - k, 3f) / AnimLength(st.kind);   // d(travel)/dt
@@ -689,7 +719,7 @@ public partial class GameUI
                 for (int o = 0; o < 3; o++)
                     for (int j = 0; j <= OrbitTrail; j++)
                     {
-                        float th = o * 2.1f + travel - span * j / OrbitTrail;
+                        float th = OrbitStart[o] + travel - span * j / OrbitTrail;
                         Vector2 p = QuantaOrbit.Point(o, th, 0.9f, 0.3f) * (StageSize * 0.5f);
                         var dot = st.extra[o * (OrbitTrail + 1) + j];
                         dot.style.translate = new Translate(p.x, -p.y);
@@ -745,30 +775,40 @@ public partial class GameUI
             }
             case IconAnim.Grow:
             {
-                // Shrinks to a small electron, then swells up past its size and settles.
+                // From its small resting size it swells up past full size and settles there a
+                // moment, then eases back down to rest.
                 float s;
-                if (k < 0.15f) s = Mathf.Lerp(1f, 0.45f, Smooth(k / 0.15f));
-                else s = Mathf.LerpUnclamped(0.45f, 1f, BackOut((k - 0.15f) / 0.85f, 2.2f));
+                if (k < GrowEnd) s = Mathf.LerpUnclamped(GrowRest, 1f, BackOut(k / GrowEnd, 2.2f));
+                else if (k < GrowBack) s = 1f;
+                else s = Mathf.Lerp(1f, GrowRest, Smooth((k - GrowBack) / (1f - GrowBack)));
                 SetScale(st.icon, s);
                 SetScale(st.glow, s);
-                st.glow.style.opacity = 0.4f * Bump(k, 0.15f, 0.7f);
+                st.glow.style.opacity = 0.4f * Bump(k, 0f, GrowBack);
                 break;
             }
             case IconAnim.Volley:
             {
-                // Each pair leaves the center, flies out, fading over its last stretch; the
-                // trefoil kicks a little as each pair fires.
-                for (int i = 0; i < 4; i++)
+                // Each blade fires in turn: its shot leaves the blade and flies straight out,
+                // fading over its last stretch, and the trefoil kicks back a touch against it.
+                Vector2 recoil = Vector2.zero;
+                float kick = 0f;
+                for (int i = 0; i < st.extra.Length; i++)
                 {
-                    float f = (st.t - (i < 2 ? 0f : VolleySecond)) / VolleyFlight;
+                    float fired = st.t - i * VolleyGap;
+                    float a = VolleyBlades[i] * Mathf.Deg2Rad;
+                    Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    float push = Bump(fired, 0f, 0.12f);
+                    recoil -= dir * 2.5f * push;
+                    kick += 0.08f * push;
+                    float f = fired / VolleyFlight;
                     var shot = st.extra[i];
                     if (f < 0f || f > 1f) { shot.style.opacity = 0f; continue; }
-                    float dist = Mathf.Lerp(StageSize * 0.18f, VolleyReach, 1f - (1f - f) * (1f - f));
-                    Vector2 dir = i == 0 ? Vector2.left : i == 1 ? Vector2.right : i == 2 ? Vector2.down : Vector2.up;
+                    float dist = Mathf.Lerp(StageSize * 0.3f, VolleyReach, 1f - (1f - f) * (1f - f));   // from the blade, out
                     shot.style.translate = new Translate(dir.x * dist, -dir.y * dist);
                     shot.style.opacity = Mathf.Clamp01(f / 0.1f) * (1f - Smooth(Mathf.InverseLerp(0.6f, 1f, f)));
                 }
-                SetScale(st.icon, 1f + 0.1f * Bump(st.t, 0f, 0.14f) + 0.1f * Bump(st.t, VolleySecond, 0.14f));
+                SetScale(st.icon, 1f + kick);
+                st.icon.style.translate = new Translate(recoil.x, -recoil.y);
                 break;
             }
             case IconAnim.Stretch:
@@ -1007,12 +1047,13 @@ public partial class GameUI
             }
             case IconAnim.Burst:
             {
-                // Flares up (white-hot, swelling, a quick twist), bursts: a blast ring races out,
-                // sparks fly off between the star's points, the glow fades; it settles back.
+                // Flares up (white-hot, swelling) and bursts: a blast ring races out, sparks fly
+                // off between the star's points, the glow fades. All the while the star makes one
+                // full turn, flung off fast and slowing to a stop (like the spins).
                 float flare = st.t < BurstAt ? Smooth(st.t / BurstAt) : Mathf.Exp(-(st.t - BurstAt) * 7f);
                 st.icon.style.unityBackgroundImageTintColor = Color.Lerp(st.color, Color.white, 0.75f * flare);
                 SetScale(st.icon, 1f + 0.18f * flare - 0.06f * Bump(st.t, BurstAt, 0.12f));
-                st.icon.style.rotate = new Rotate(12f * Bump(st.t, 0f, BurstAt * 2f));
+                st.icon.style.rotate = new Rotate(360f * (1f - Mathf.Pow(1f - k, 7f)));   // sharper than the spins' 4: flung off harder
                 st.glow.style.opacity = 0.7f * flare;
 
                 float b = Mathf.Clamp01((st.t - BurstAt) / 0.42f), be = 1f - (1f - b) * (1f - b);
@@ -1126,6 +1167,7 @@ public partial class GameUI
             if (st.kind == IconAnim.Repel) st.core.style.opacity = 0f;
         }
         if (st.glow != null) { st.glow.style.opacity = 0f; SetScale(st.glow, 1f); }
+        if (st.kind == IconAnim.Grow) { SetScale(st.icon, GrowRest); SetScale(st.glow, GrowRest); }   // Electron Size rests small
         if (st.streak != null && st.kind != IconAnim.Clock) st.streak.style.opacity = 0f;
         if (st.kind == IconAnim.Clock)
         {

@@ -51,7 +51,7 @@ public partial class GameUI
     Pips storyDots;
     readonly List<Label> storyLabels = new List<Label>();
     List<StoryBeat> storyBeats = new List<StoryBeat>();
-    bool storyRunning, storyLeaving, storyClicked;
+    bool storyRunning, storyLeaving, storyClicked, storySkipClicked;
     int storyBeat = -1;           // -1 = lead-in
     float storyClock, storyLeaveAt, storyLead;
     float storyCover = 0f;        // opacity of the black layer
@@ -143,7 +143,7 @@ public partial class GameUI
         storyFlash.style.backgroundColor = Color.white;
         storyFlash.style.opacity = 0f;
 
-        // Bottom: progress dots and the keys.
+        // Bottom: progress dots, how to carry on, and a SKIP to click.
         storyHint = Box(storyScreen);
         storyHint.style.position = Position.Absolute;
         storyHint.style.left = storyHint.style.right = 0;
@@ -152,10 +152,18 @@ public partial class GameUI
         storyDots = MakePips(storyHint, ProcSprites.Electron, 9, 5);
         storyDots.row.style.marginBottom = 10;
         var keys = Row(storyHint);
-        Keycap(keys, Loc.T("SPACE", "BOŞLUK"), 22);
-        Text(keys, Loc.T("continue", "devam"), 15, false, Dim).style.marginLeft = 8;
-        Keycap(keys, "ESC", 22).style.marginLeft = 26;
-        Text(keys, Loc.T("skip", "geç"), 15, false, Dim).style.marginLeft = 8;
+        Text(keys, Loc.T("click to continue", "devam etmek için tıkla"), 15, false, Dim);
+        var skipLink = Text(keys, Loc.T("SKIP  ›", "GEÇ  ›"), 15, true, Dim);
+        skipLink.style.marginLeft = 30;
+        skipLink.pickingMode = PickingMode.Position;
+        skipLink.RegisterCallback<PointerEnterEvent>(_ => skipLink.style.color = Color.white);
+        skipLink.RegisterCallback<PointerLeaveEvent>(_ => skipLink.style.color = Dim);
+        skipLink.RegisterCallback<PointerDownEvent>(ev =>
+        {
+            if (ev.button != 0) return;
+            storySkipClicked = true;
+            ev.StopPropagation();   // not also a "next" for the screen under it
+        });
 
         Show(storyScreen, storyCover > 0f);
         storyScreen.style.opacity = storyCover;
@@ -264,7 +272,7 @@ public partial class GameUI
         {
             // Over: the black lifts off the title (whatever text is left fades with it).
             storyRunning = false;
-            storyClicked = false;
+            storyClicked = storySkipClicked = false;
             storyCover = Mathf.MoveTowards(storyCover, 0f, dt / StoryCoverOut);
             storyScreen.style.opacity = storyCover;
             storyScreen.pickingMode = PickingMode.Ignore;
@@ -287,11 +295,8 @@ public partial class GameUI
         storyScreen.style.opacity = storyCover;
 
         // Input (ignored for a moment so the press that opened the story doesn't skip it).
-        var kb = Keyboard.current;
-        bool next = storyClicked || (kb != null && (kb.spaceKey.wasPressedThisFrame
-                    || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame));
-        bool skip = kb != null && kb.escapeKey.wasPressedThisFrame;
-        storyClicked = false;
+        bool next = storyClicked, skip = storySkipClicked;
+        storyClicked = storySkipClicked = false;
         if (gm.StateTime < 0.5f) next = skip = false;
         if (skip)
         {

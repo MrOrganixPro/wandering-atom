@@ -19,7 +19,19 @@ public class Hazard : MonoBehaviour
     public HazardType Type { get; private set; }
     /// <summary>Solid/crushing radius (asteroid surface, or the well's core).</summary>
     public float radius;
+    /// <summary>
+    /// Where it's heading right now: its own steady drift across the screen plus any knock from a
+    /// push (see Shove), which dies away. Set by the hazard itself; push it with Shove / Repel.
+    /// </summary>
     public Vector2 velocity;
+    Vector2 drift, knock;
+
+    // Pushes. A push of strength 1 slides an average dust grain FullPush units before it has
+    // died away (a knock of speed v slides v / PushDrag); heavier hazards go less far, and the
+    // hazard then carries on its drift as before. Knocks don't stack up past one full push.
+    public const float FullPush = 3.5f;
+    public const float PushDrag = 4f;      // 1/s
+    const float WellMass = 3f;             // a black hole moves a third as far as an average rock
     public float pullRadius, pullStrength;
     public float corePullMultiplier = 1f;
 
@@ -61,7 +73,7 @@ public class Hazard : MonoBehaviour
         Type = HazardType.Asteroid;
         Codex.See(Codex.Hazard(Type));
         radius = r;
-        velocity = vel;
+        velocity = drift = vel;
         spin = Random.Range(-12f, 12f);
         Color tint = RockColor * Random.Range(0.85f, 1.1f);
         tint.a = 1f;
@@ -77,7 +89,7 @@ public class Hazard : MonoBehaviour
         radius = coreRadius;
         pullRadius = pullR;
         pullStrength = strength;
-        velocity = vel;
+        velocity = drift = vel;
 
         Make("Darkness", ProcSprites.Glow, new Color(0.02f, 0f, 0.06f, 0.75f), -15, pullR * 1.7f);
         swirl = new SpriteRenderer[5];
@@ -110,11 +122,26 @@ public class Hazard : MonoBehaviour
         return ((Vector2)transform.position - p).sqrMagnitude < d * d;
     }
 
+    /// <summary>How heavy it is for pushes: rocks by their size (3.5 = an average one), black holes heavy.</summary>
+    public float Mass => Type == HazardType.GravityWell ? WellMass : Mathf.Clamp(radius / 3.5f, 0.5f, 3f);   // dust is 2.5..4.5 across: about 4.9 down to 2.7 units for a full push
+
+    /// <summary>
+    /// Pushes it along 'dir' (any length) with 'strength' (1 = a full push: an average rock slides
+    /// FullPush units). It slows to a stop over a moment and then drifts on as before.
+    /// </summary>
+    public void Shove(Vector2 dir, float strength)
+    {
+        if (strength <= 0f || dir.sqrMagnitude < 1e-8f) return;
+        float full = FullPush * PushDrag / Mass;   // the knock speed of a full push, for this hazard
+        knock = Vector2.ClampMagnitude(knock + dir.normalized * full * strength, full);
+        velocity = drift + knock;
+    }
+
     /// <summary>
     /// Repel blast at 'from' (asteroids only): pushed away if the blast reaches its surface,
-    /// stronger when closer, divided by the rock's mass (bigger rocks are heavier).
+    /// stronger when closer. 'force' is measured against the core blowing apart (14), a full push.
     /// </summary>
-    public void Repel(Vector2 from, float blastRadius, float force, float averageMass)
+    public void Repel(Vector2 from, float blastRadius, float force)
     {
         if (Type != HazardType.Asteroid) return;
         Vector2 d = (Vector2)transform.position - from;
@@ -123,10 +150,10 @@ public class Hazard : MonoBehaviour
         if (gap > blastRadius) return;
         Vector2 away = dist > 1e-3f ? d / dist : Vector2.up;
         float falloff = 1f - 0.5f * Mathf.Clamp01(gap / Mathf.Max(0.01f, blastRadius));
-        float size = radius / 3.5f;   // 3.5 = an average asteroid
-        float mass = Mathf.Max(1f, averageMass * size * size);
-        velocity += away * force * falloff / mass;
+        Shove(away, falloff * force / RepelFullForce);
     }
+
+    const float RepelFullForce = 14f;
 
     /// <summary>Acceleration this hazard applies to something at p (zero for asteroids).</summary>
     public Vector2 PullAt(Vector2 p)
@@ -145,6 +172,9 @@ public class Hazard : MonoBehaviour
     {
         float dt = Time.deltaTime;
         age += dt;
+        knock *= Mathf.Exp(-PushDrag * dt);   // a push dies away...
+        if (knock.sqrMagnitude < 1e-4f) knock = Vector2.zero;
+        velocity = drift + knock;             // ...and it drifts on
         transform.position += (Vector3)(velocity * dt);
         Vector2 pos = transform.position;
 

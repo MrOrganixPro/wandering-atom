@@ -33,8 +33,8 @@ public partial class GameManager
     [Tooltip("Halogen Radical Snatch: radicals this much further away get stolen, per upgrade.")]
     public float halogenSnatchPerUpgrade = 0.4f;
     public int maxHalogenUpgrades = 3;
-    [Tooltip("Alkali: how far the thrown electron can be aimed (world units).")]
-    public float alkaliThrowRange = 6f;
+    [Tooltip("Alkali: how far the thrown electron can be aimed, measured from that electron (world units).")]
+    public float alkaliThrowRange = 4f;
     public float alkaliThrowSpeed = 26f;
     [Tooltip("Alkali: enemies this close to the electron's path are destroyed.")]
     public float alkaliPathRadius = 0.7f;
@@ -43,11 +43,11 @@ public partial class GameManager
     public float alkaliCooldown = 3f;
     [Tooltip("Alkali Quick Recovery: seconds taken off the cooldown per upgrade (3 of them bring 3 s down to 1.5 s).")]
     public float alkaliCooldownPerUpgrade = 0.5f;
-    [Tooltip("Alkali: speed dust and black holes are pushed away at.")]
-    public float alkaliHazardSpeed = 18f;
+    [Tooltip("Alkali: how hard its blast pushes dust and black holes (1 = a full push; the path pushes 60% of it).")]
+    public float alkaliHazardPush = 1f;
     [Tooltip("Alkali Bigger Blast: blast radius added per upgrade.")]
     public float alkaliBlastPerUpgrade = 0.6f;
-    [Tooltip("Alkali Longer Throw: throw range added per upgrade (3 of them bring 6 up to 9).")]
+    [Tooltip("Alkali Longer Throw: throw range added per upgrade (3 of them bring 4 up to 7). The card shows no number.")]
     public float alkaliRangePerUpgrade = 1f;
     [Tooltip("Alkali: a throw exploding right next to the atom launches it away, strongest point-blank and nothing at "
            + "the blast's edge (a share of top speed, like the Emergency Booster's kick). Deliberately not explained "
@@ -57,9 +57,9 @@ public partial class GameManager
 
     [Header("Conductive (character)")]
     [Tooltip("Seconds per conductivity point.")]
-    public float conductTick = 12f;
+    public float conductTick = 5f;
     [Tooltip("Fast Charge upgrade: seconds taken off the tick, each.")]
-    public float conductTickPerUpgrade = 2f;
+    public float conductTickPerUpgrade = 1f;
     [Tooltip("Zap: how far it can jump to the next enemy (world units).")]
     public float zapRange = 3f;
     public float zapRangePerUpgrade = 1f;
@@ -72,7 +72,7 @@ public partial class GameManager
 
     [Header("Character Lab upgrades")]
     [Tooltip("Lab Electroplating: chance an enemy destroyed by a zap drops an electron.")]
-    [Range(0f, 1f)] public float platingChance = 0.3f;
+    [Range(0f, 1f)] public float platingChance = 0.5f;
     [Tooltip("Lab Violent Reaction: seconds the alkali blast keeps burning.")]
     public float alkaliFireTime = 1f;
 
@@ -88,8 +88,8 @@ public partial class GameManager
     public float proclaimRadius = 9f;
     [Tooltip("Proclamation: at most one wave every this many seconds.")]
     public float proclaimCooldown = 10f;
-    [Tooltip("Proclamation: speed dust and black holes are pushed away at.")]
-    public float proclaimHazardSpeed = 22f;
+    [Tooltip("Proclamation: how hard its wave pushes dust and black holes (1 = a full push).")]
+    public float proclaimHazardPush = 1f;
 
     static readonly int[] Halogens = { 9, 17, 35, 53, 85, 117 };
     static readonly int[] Alkalis = { 3, 11, 19, 37, 55, 87 };
@@ -194,7 +194,7 @@ public partial class GameManager
                 if (Lab.Has(LabPerk.NobleProclaim) && proclaimTimer <= 0f)
                 {
                     proclaimTimer = proclaimCooldown;
-                    NobleWave.Spawn(pendulum.PivotPosition, proclaimRadius, proclaimHazardSpeed);
+                    NobleWave.Spawn(pendulum.PivotPosition, proclaimRadius, proclaimHazardPush);
                     AddShake(0.45f);
                 }
             }
@@ -548,7 +548,7 @@ public class AlkaliShot : MonoBehaviour
             if (h == null || shoved.Contains(h)) continue;
             if (SegmentDistance(h.transform.position, a, b) > gm.AlkaliPathRadius + h.radius) continue;
             shoved.Add(h);
-            h.velocity = dir * gm.alkaliHazardSpeed + h.velocity * 0.2f;
+            h.Shove(dir, gm.alkaliHazardPush * 0.6f);
             ParticleBursts.Burst(h.transform.position, c, 14, 6f, 0.25f, 0.45f);
         }
     }
@@ -569,7 +569,7 @@ public class AlkaliShot : MonoBehaviour
             Vector2 d = (Vector2)h.transform.position - pos;
             if (d.magnitude > r + h.radius) continue;
             Vector2 away = d.sqrMagnitude > 1e-4f ? d.normalized : dir;
-            h.velocity = away * gm.alkaliHazardSpeed + h.velocity * 0.2f;
+            h.Shove(away, gm.alkaliHazardPush);
         }
         var atom = PendulumController.Instance;   // a blast at point-blank range: a rocket jump
         if (atom != null) atom.BlastPush(pos, r, gm.alkaliSelfPush);
@@ -672,19 +672,20 @@ public class NobleWave : MonoBehaviour
     const float Life = 0.6f;
     Vector2 center;
     Color color;
-    float radius, hazardSpeed, t;
+    float radius, hazardPush, t;
     readonly HashSet<Hazard> shoved = new HashSet<Hazard>();
 
-    public static void Spawn(Vector2 at, float radius, float hazardSpeed) =>
-        Spawn(at, radius, hazardSpeed, PendulumController.NobleGold, true);
+    public static void Spawn(Vector2 at, float radius, float hazardPush) =>
+        Spawn(at, radius, hazardPush, PendulumController.NobleGold, true);
 
-    public static void Spawn(Vector2 at, float radius, float hazardSpeed, Color c, bool sound)
+    /// <param name="hazardPush">How hard dust and black holes it passes are pushed (1 = a full push).</param>
+    public static void Spawn(Vector2 at, float radius, float hazardPush, Color c, bool sound)
     {
         var go = new GameObject("NobleWave");
         var w = go.AddComponent<NobleWave>();
         w.center = at;
         w.radius = radius;
-        w.hazardSpeed = hazardSpeed;
+        w.hazardPush = hazardPush;
         w.color = c;
         ShockRing.Spawn(at, radius, c);
         ShockRing.Spawn(at, radius * 0.7f, Color.white);
@@ -714,7 +715,7 @@ public class NobleWave : MonoBehaviour
             if (d.magnitude > r + h.radius) continue;
             shoved.Add(h);
             Vector2 away = d.sqrMagnitude > 1e-4f ? d.normalized : Random.insideUnitCircle.normalized;
-            h.velocity = away * hazardSpeed + h.velocity * 0.2f;
+            h.Shove(away, hazardPush);
             ParticleBursts.Burst(h.transform.position, c, 12, 6f, 0.25f, 0.45f);
         }
         if (t >= Life) Destroy(gameObject);

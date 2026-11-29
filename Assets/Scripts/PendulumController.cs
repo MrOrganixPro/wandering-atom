@@ -112,16 +112,10 @@ public class PendulumController : MonoBehaviour
     public float repelTurnPerLevel = 0.1f;
     public float repelCooldown = 0.5f;
     public Color repelColor = new Color(0.75f, 0.9f, 1f);
-    [Tooltip("Repel: how heavy an average asteroid is compared to an enemy (it is pushed by force / mass; bigger rocks are heavier).")]
-    public float asteroidRepelMass = 6f;
     [Tooltip("Asteroids: an orb that grazes an asteroid takes one hit, then is safe from asteroids for this many seconds.")]
     public float asteroidHitCooldown = 0.6f;
-    [Tooltip("A bound electron that survives a hit glides along its orbital at this speed (units/s) until it is clear of what hit it.")]
-    public float escapeSpeed = 10f;
-    [Tooltip("After escaping it stays untouchable for this many more seconds (positrons still annihilate it).")]
-    public float escapeGrace = 0.3f;
-    [Tooltip("Gives up gliding after this long (something that keeps pace with it along the orbit).")]
-    public float escapeMaxTime = 2f;
+    [Tooltip("Electrons are solid and stop right at a dust grain's or an enemy's surface: they count as touching it within this gap (world units).")]
+    public float contactSlop = 0.03f;
     [Tooltip("Emergency booster: seconds of boost at level 1, and added per extra level.")]
     public float boostDuration = 1.5f;
     public float boostDurationPerLevel = 0.35f;
@@ -160,12 +154,9 @@ public class PendulumController : MonoBehaviour
         public bool halogenBond;   // Lab Electronegativity: one more hit it can take while the halogen's power is on
         public float damageFlash;
         public float rockTimer;   // asteroid hit cooldown
-        // Escaping: after surviving a hit it glides along its orbital out of what hit it
-        // (untouchable meanwhile, and for 'ghost' seconds after).
-        public bool escaping;
-        public Transform escapeFrom;
-        public float escapeRadius, escapeDir, escapeTime, ghost;
-        public bool Untouchable => escaping || ghost > 0f;
+        // Electrons are solid (see SolveContacts): dust and enemies stop or shove them along their
+        // orbit, never through them. 'blocked' marks one pressed against something this step.
+        public bool blocked;
         public SpriteRenderer armor;
         public Vector2 pos, vel;
         public bool taut = true;
@@ -685,7 +676,7 @@ public class PendulumController : MonoBehaviour
         ClearBalls(false);
 
         for (int i = EnemyMover.All.Count - 1; i >= 0; i--) EnemyMover.All[i].Repel(c, 7f, 14f, 1f);
-        foreach (var h in Hazard.All) h.Repel(c, 7f, 14f, asteroidRepelMass);
+        foreach (var h in Hazard.All) h.Repel(c, 7f, 14f);
         pod.gameObject.SetActive(false);
     }
 
@@ -857,6 +848,7 @@ public class PendulumController : MonoBehaviour
         {
             pivot += pivotVel * h;
             foreach (var b in balls) StepBall(b, pivot, h, dragFactor);
+            SolveContacts(pivot);   // nothing passes through anything
         }
 
         transform.position = new Vector3(pivot.x, pivot.y, transform.position.z);
@@ -928,30 +920,6 @@ public class PendulumController : MonoBehaviour
         // Speed limit relative to the thruster: a fast thruster must not cap the forward-swinging balls.
         b.vel = pivotVel + Vector2.ClampMagnitude(b.vel - pivotVel, maxSpeed * Mathf.Max(1f, spinMult));
 
-        // Escaping a hit it survived: glide along the orbital until clear of what hit it.
-        if (b.escaping)
-        {
-            b.escapeTime += h;
-            float clearR = b.escapeRadius + BallRadius + 0.05f;
-            bool clear = b.escapeFrom == null || b.escapeTime >= escapeMaxTime
-                         || ((Vector2)b.escapeFrom.position - b.pos).sqrMagnitude >= clearR * clearR;
-            if (clear)
-            {
-                b.escaping = false;
-                b.escapeFrom = null;
-                b.ghost = escapeGrace;
-            }
-            else
-            {
-                float step = b.escapeDir * escapeSpeed * h / Mathf.Max(0.1f, L);
-                float cs = Mathf.Cos(step), sn = Mathf.Sin(step);
-                b.pos = pivot + new Vector2(n.x * cs - n.y * sn, n.x * sn + n.y * cs) * L;
-                // Don't let its own swing carry it back in against the glide.
-                Vector2 ccw = new Vector2(-n.y, n.x);
-                float vt = Vector2.Dot(b.vel - pivotVel, ccw) * b.escapeDir;
-                if (vt < 0f) b.vel -= ccw * b.escapeDir * vt;
-            }
-        }
     }
 
     /// <summary>Balls in a shell push toward the middle of the gap between their neighbours.</summary>
@@ -1069,9 +1037,6 @@ public class PendulumController : MonoBehaviour
             b.snapFlash = Mathf.MoveTowards(b.snapFlash, 0f, dt * 5f);
             b.damageFlash = Mathf.MoveTowards(b.damageFlash, 0f, dt * 4f);
             b.rockTimer -= dt;
-            b.ghost -= dt;
-            if (b.escaping)   // a faint streak along the orbital while it glides out
-                ParticleBursts.Emit(b.pos, Vector2.zero, new Color(1f, 1f, 1f, 0.55f), 0.1f, 0.22f, 0f);
             float speed01 = (b.vel - pivotVel).magnitude / Mathf.Max(1f, maxSpeed);
             Color c = b == special ? AlkaliHighlight.Value : ShellColor(b.shell);
             if (b == special) speed01 = Mathf.Max(speed01, 0.5f + 0.3f * Mathf.Sin(Time.time * 6f));   // a bigger, pulsing glow
@@ -1137,6 +1102,8 @@ public class PendulumController : MonoBehaviour
     }
 
 
+    const float DriveSparkAlpha = 0.2f;   // the wake and bright spot behind the core: kept faint (80% see-through)
+
     void UpdateThruster(float dt)
     {
         float power = thrust.magnitude;
@@ -1158,10 +1125,10 @@ public class PendulumController : MonoBehaviour
         float len = (0.3f + 0.7f * drive) * (1f + 0.5f * bk);
         flame.transform.localPosition = new Vector3(-0.15f - len * 0.3f, 0f, 0f);
         flame.transform.localScale = new Vector3(len * 1.1f, 0.55f + 0.25f * drive, 1f);
-        flame.color = new Color(fc.r, fc.g, fc.b, a * 0.55f);
+        flame.color = new Color(fc.r, fc.g, fc.b, a * 0.55f * DriveSparkAlpha);
         flameCore.transform.localPosition = new Vector3(-coreRadius * 0.9f, 0f, 0f);
         flameCore.transform.localScale = Vector3.one * (0.3f + 0.25f * drive) * (0.9f + 0.1f * Mathf.Sin(Time.time * 30f));
-        flameCore.color = new Color(1f, 1f, 1f, a * 0.8f);
+        flameCore.color = new Color(1f, 1f, 1f, a * 0.8f * DriveSparkAlpha);
 
         // Wavefronts: arcs that leave the back of the core, spread and fade.
         if (alive && drive > 0.05f)
@@ -1281,18 +1248,16 @@ public class PendulumController : MonoBehaviour
         takenPos = p;
         takenColor = Pickup.OrbColor;
         if (!alive || ShakingApart) return ElectronHit.None;
-        float rb = r + BallRadius;
+        float rb = r + BallRadius + contactSlop;   // electrons are solid: they stop right at an enemy's surface
         for (int i = 0; i < balls.Count; i++)
         {
             Ball b = balls[i];
             if ((skip != null && skip.Contains(b)) || (b.pos - p).sqrMagnitude >= rb * rb) continue;
-            if (b.Untouchable && !ignoreBinding) continue;
             skip?.Add(b);
             OnHitReaction();
             if (!ignoreBinding && NobleBond > 0f)   // Noble Atom: an unbreakable bond
             {
                 NobleBlock(b);
-                BeginEscape(b, from, r);
                 return ElectronHit.Survived;
             }
             if (!ignoreBinding && b.halogenBond)   // Lab Electronegativity: the halogen holds on once more
@@ -1306,7 +1271,6 @@ public class PendulumController : MonoBehaviour
                 b.damageFlash = 1f;
                 ParticleBursts.Burst(b.pos, Color.white, 10, 4f, 0.2f, 0.4f);
                 Sfx.Play("snap", 0.8f);
-                BeginEscape(b, from, r);
                 return ElectronHit.Survived;
             }
             takenPos = b.pos;
@@ -1320,21 +1284,97 @@ public class PendulumController : MonoBehaviour
         return ElectronHit.None;
     }
 
+    // ------------------------------------------------------------- solid contacts
+
     /// <summary>
-    /// A bound electron survived a hit from 'from' (radius r): it glides along its orbital,
-    /// away from the side the object is on, until it's clear of it (see StepBall).
+    /// Electrons are solid, like real bodies: they stay on their orbit and never inside a dust
+    /// grain or an enemy. One that overlaps something is put back on its orbit just touching it,
+    /// on the side it came from, and loses any motion along the orbit into it, so the spin presses
+    /// it against a rock and a drifting rock or a pushing enemy shoves it along. Electrons on the
+    /// same orbit don't overlap each other either: they bunch up behind a blocked one. (Positrons
+    /// annihilate and gamma rays pierce, so they aren't solid; a black hole's core crushes.)
     /// </summary>
-    void BeginEscape(Ball b, Transform from, float r)
+    void SolveContacts(Vector2 pivot)
     {
-        if (from == null) return;
-        Vector2 rel = b.pos - PivotPosition;
-        Vector2 ccw = new Vector2(-rel.y, rel.x);
-        float side = Vector2.Dot(b.pos - (Vector2)from.position, ccw);
-        b.escaping = true;
-        b.escapeFrom = from;
-        b.escapeRadius = r;
-        b.escapeTime = 0f;
-        b.escapeDir = Mathf.Abs(side) > 1e-4f ? Mathf.Sign(side) : SpinDir;
+        foreach (var b in balls)
+        {
+            b.blocked = false;
+            PushOutOfObstacles(b, pivot);
+        }
+        SeparateOrbitMates(pivot);
+        foreach (var b in balls) PushOutOfObstacles(b, pivot);   // obstacles have the last word
+    }
+
+    static bool SolidToElectrons(EnemyType t) => t == EnemyType.Shard || t == EnemyType.Brute || t == EnemyType.Broken;
+
+    void PushOutOfObstacles(Ball b, Vector2 pivot)
+    {
+        float L = ShellLength(b.shell);
+        foreach (var h in Hazard.All)
+            if (h != null && h.Type == HazardType.Asteroid) PushOutAlongOrbit(b, pivot, L, h.transform.position, h.radius);
+        foreach (var e in EnemyMover.All)
+            if (e != null && !e.IsDead && SolidToElectrons(e.Type)) PushOutAlongOrbit(b, pivot, L, e.Position, e.radius);
+    }
+
+    /// <summary>If the electron overlaps the circle (c, radius), moves it along its orbit to where it just touches.</summary>
+    void PushOutAlongOrbit(Ball b, Vector2 pivot, float L, Vector2 c, float radius)
+    {
+        float rr = radius + BallRadius;
+        if ((b.pos - c).sqrMagnitude >= rr * rr) return;
+        Vector2 toC = c - pivot;
+        float D = toC.magnitude;
+        if (D < 1e-4f || L < 1e-4f) return;
+        // Where the orbit (radius L) meets the circle around it (radius rr): at phi +- delta.
+        float cosDelta = (L * L + D * D - rr * rr) / (2f * L * D);
+        if (cosDelta <= -1f) return;   // the whole orbit is inside it: nowhere to stand (can't happen beside the core)
+        float delta = Mathf.Acos(Mathf.Min(cosDelta, 1f));
+        float phi = Mathf.Atan2(toC.y, toC.x);
+        Vector2 rel = b.pos - pivot;
+        float off = Mathf.DeltaAngle(phi * Mathf.Rad2Deg, Mathf.Atan2(rel.y, rel.x) * Mathf.Rad2Deg);
+        float side = off >= 0f ? 1f : -1f;   // leave by the side it's on (it came from there)
+        float a = phi + side * (delta + 0.002f);
+        Vector2 u = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+        b.pos = pivot + u * L;
+        Vector2 away = new Vector2(-u.y, u.x) * side;   // along the orbit, away from it
+        float into = Vector2.Dot(b.vel - pivotVel, away);
+        if (into < 0f) b.vel -= away * into;
+        b.blocked = true;
+    }
+
+    /// <summary>Electrons on the same orbit push apart along it; a blocked one holds, the other gives way.</summary>
+    void SeparateOrbitMates(Vector2 pivot)
+    {
+        float min = 2f * BallRadius;
+        for (int i = 0; i < balls.Count; i++)
+            for (int j = i + 1; j < balls.Count; j++)
+            {
+                Ball p = balls[i], q = balls[j];
+                if (p.shell != q.shell || (p.pos - q.pos).sqrMagnitude >= min * min) continue;
+                float L = ShellLength(p.shell);
+                if (L < 1e-4f) continue;
+                Vector2 rp = p.pos - pivot, rq = q.pos - pivot;
+                float ap = Mathf.Atan2(rp.y, rp.x), aq = Mathf.Atan2(rq.y, rq.x);
+                float gap = Mathf.DeltaAngle(ap * Mathf.Rad2Deg, aq * Mathf.Rad2Deg) * Mathf.Deg2Rad;   // q relative to p
+                float dir = gap >= 0f ? 1f : -1f;
+                float need = 2f * Mathf.Asin(Mathf.Min(1f, min / (2f * L))) + 0.002f;
+                float deficit = need - Mathf.Abs(gap);
+                if (deficit <= 0f) continue;
+                float moveP = p.blocked == q.blocked ? 0.5f : p.blocked ? 0f : 1f;
+                ap -= dir * deficit * moveP;
+                aq += dir * deficit * (1f - moveP);
+                p.pos = pivot + new Vector2(Mathf.Cos(ap), Mathf.Sin(ap)) * L;
+                q.pos = pivot + new Vector2(Mathf.Cos(aq), Mathf.Sin(aq)) * L;
+                // No closing speed along the orbit between them.
+                Vector2 t = new Vector2(-Mathf.Sin(aq), Mathf.Cos(aq)) * dir;   // from p toward q, along the orbit
+                float vp = Vector2.Dot(p.vel - pivotVel, t), vq = Vector2.Dot(q.vel - pivotVel, t);
+                if (vp > vq)
+                {
+                    float shared = p.blocked && !q.blocked ? vp : q.blocked && !p.blocked ? vq : (vp + vq) * 0.5f;
+                    p.vel += t * (shared - vp);
+                    q.vel += t * (shared - vq);
+                }
+                if (p.blocked || q.blocked) p.blocked = q.blocked = true;   // a jam behind a blocked one holds
+            }
     }
 
     /// <summary>Noble Atom: a hit that the bond shrugged off (a gold flash along it).</summary>
@@ -1426,7 +1466,6 @@ public class PendulumController : MonoBehaviour
         b.damageFlash = 1f;
         ParticleBursts.Burst(b.pos, GameManager.HalogenColor, 12, 4.5f, 0.2f, 0.4f);
         Sfx.Play("block", 0.6f);
-        BeginEscape(b, from, r);
     }
 
     void OnHitReaction()
@@ -1447,7 +1486,7 @@ public class PendulumController : MonoBehaviour
         Vector2 c = PivotPosition;
 
         for (int i = EnemyMover.All.Count - 1; i >= 0; i--) EnemyMover.All[i].Repel(c, radius, force, turn);
-        foreach (var h in Hazard.All) h.Repel(c, radius, force, asteroidRepelMass);
+        foreach (var h in Hazard.All) h.Repel(c, radius, force);
 
         ShockRing.Spawn(c, radius, repelColor);
         ParticleBursts.Burst(c, repelColor, 26, radius * 2.2f, 0.22f, 0.45f);
@@ -1560,7 +1599,8 @@ public class PendulumController : MonoBehaviour
         {
             Ball b = balls[i];
             Vector2 off = b.pos - c;
-            if (off.sqrMagnitude >= rb * rb) continue;
+            float touch = crushBalls ? rb : rb + contactSlop;   // dust: resting against it counts (it's solid)
+            if (off.sqrMagnitude >= touch * touch) continue;
             if (crushBalls)
             {
                 if (GameManager.Instance != null) GameManager.Instance.TryConductiveZap(b.pos, null);   // Conductive: it goes out as a zap
@@ -1569,18 +1609,13 @@ public class PendulumController : MonoBehaviour
                 continue;
             }
 
-            // Asteroid: bounce off the surface, and lose one hit (then a short grace period).
-            if (b.Untouchable) continue;   // already gliding out of something
-            float bd = off.magnitude;
-            Vector2 bn = bd > 1e-4f ? off / bd : Vector2.up;
-            b.pos = c + bn * rb;
-            float bvr = Vector2.Dot(b.vel - hazardVel, bn);
-            if (bvr < 0f) b.vel -= bn * bvr * 1.5f;
+            // Dust: solid (SolveContacts keeps the electron on its orbit, outside the grain). While
+            // touching, it takes a hit now and then (rockTimer).
             if (b.rockTimer > 0f) continue;
             b.rockTimer = asteroidHitCooldown;
             hit = true;
-            if (NobleBond > 0f) { NobleBlock(b); BeginEscape(b, source, r); continue; }   // Noble Atom: dust can't break the bond
-            if (b.halogenBond) { HalogenHold(b, source, r); continue; }                   // Lab Electronegativity
+            if (NobleBond > 0f) { NobleBlock(b); continue; }                           // Noble Atom: dust can't break the bond
+            if (b.halogenBond) { HalogenHold(b, source, r); continue; }               // Lab Electronegativity
             if (--b.hp <= 0)
             {
                 if (GameManager.Instance != null) GameManager.Instance.TryConductiveZap(b.pos, null);
@@ -1588,7 +1623,6 @@ public class PendulumController : MonoBehaviour
             }
             else
             {
-                BeginEscape(b, source, r);
                 b.damageFlash = 1f;
                 ParticleBursts.Burst(b.pos, col, 10, 4f, 0.2f, 0.4f);
                 Sfx.Play("snap", 0.8f);
@@ -1641,7 +1675,11 @@ public class PendulumController : MonoBehaviour
     /// Electrodash: the whole atom jumps by 'offset' at once, keeps flying that way, and is
     /// untouchable for 'invulnerable' seconds.
     /// </summary>
-    public void Dash(Vector2 offset, float invulnerable)
+    /// <summary>
+    /// The Excited atom's dash: a jump by 'offset', leaving at least 'exitShare' of top speed along
+    /// it. Above 1 that's past the speed limit, and the extra bleeds off like the booster's does.
+    /// </summary>
+    public void Dash(Vector2 offset, float invulnerable, float exitShare)
     {
         if (!alive) return;
         transform.position += (Vector3)offset;
@@ -1650,7 +1688,7 @@ public class PendulumController : MonoBehaviour
         if (len > 1e-4f)
         {
             Vector2 old = pivotVel;
-            pivotVel = offset / len * Mathf.Max(pivotVel.magnitude, maxPivotSpeed * 0.7f);
+            pivotVel = offset / len * Mathf.Max(pivotVel.magnitude, maxPivotSpeed * exitShare);
             CarryBalls(pivotVel - old);
         }
         invulTimer = Mathf.Max(invulTimer, invulnerable);
@@ -1691,6 +1729,14 @@ public class PendulumController : MonoBehaviour
     /// Alkali metal: the outermost electron leaves its orbit to be thrown. It still counts as the
     /// atom's (HeldOut) until ReturnHeld. False if there is none.
     /// </summary>
+    /// <summary>Where the electron a throw would take (the outermost) is now. False if there is none.</summary>
+    public bool OutermostPosition(out Vector2 at)
+    {
+        int i = OutermostIndex();
+        at = i >= 0 ? balls[i].pos : PivotPosition;
+        return i >= 0;
+    }
+
     public bool ThrowOutermost(out Vector2 at)
     {
         at = PivotPosition;

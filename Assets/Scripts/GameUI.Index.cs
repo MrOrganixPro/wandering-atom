@@ -261,7 +261,7 @@ public partial class GameUI
         BuildAttackTip();
 
         var bottom = Column(indexScreen, 87f);
-        Button(bottom, null, Loc.T("BACK", "GERİ"), "ESC", Dim, false, CloseIndex);
+        Button(bottom, null, Loc.T("BACK", "GERİ"), Dim, false, CloseIndex);
 
         Show(indexScreen, false);
     }
@@ -574,22 +574,10 @@ public partial class GameUI
         bool allowed = st == GameManager.State.Title || st == GameManager.State.Paused;
         if (!allowed && indexOpen) CloseIndex();
 
-        var kb = Keyboard.current;
-        if (allowed && !indexOpen && kb != null && kb.iKey.wasPressedThisFrame) OpenIndex();
-        else if (indexOpen && kb != null)
-        {
-            if (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame || kb.iKey.wasPressedThisFrame) CloseIndex();
-            else if (kb.tabKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame) SetTab((indexTab + 1) % TabCount);
-            else if (kb.qKey.wasPressedThisFrame) SetTab((indexTab + TabCount - 1) % TabCount);
-            else if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame) SelectInView(Mathf.Min(selected + 1, entries.Count - 1));
-            else if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame) SelectInView(Mathf.Max(selected - 1, 0));
-            else if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame) SelectInView(TileAbove(selected, 1));
-            else if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame) SelectInView(TileAbove(selected, -1));
-        }
 
         gm.OverlayOpen = AnyOverlay;
         Show(indexScreen, indexOpen);
-        if (titleScreen != null) Show(titleScreen, st == GameManager.State.Title && !AnyOverlay);
+        if (titleScreen != null) Show(titleScreen, st == GameManager.State.Title && (!AnyOverlay || TitlePushing));
         if (pauseScreen != null) Show(pauseScreen, st == GameManager.State.Paused && !indexOpen);
         if (!indexOpen) return;
         if (builtTab != indexTab) RebuildGrid();

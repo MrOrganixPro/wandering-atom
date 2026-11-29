@@ -20,11 +20,18 @@ public partial class GameManager
     public float dashCooldown = 4f;
     [Tooltip("Electrodash: seconds the atom stays untouchable after landing.")]
     public float dashInvulnerable = 0.5f;
+    [Tooltip("Electrodash: the atom leaves the dash at least this share of its top speed...")]
+    public float dashExitShare = 0.7f;
+    [Tooltip("...plus this much per Speed upgrade (past 1 it's over the speed limit for a moment, like the booster).")]
+    public float dashExitPerSpeed = 0.05f;
+
+    /// <summary>The share of top speed a dash leaves the atom with (grows with Speed upgrades, can pass 1).</summary>
+    public float DashExitShare => dashExitShare + upgSpeed * dashExitPerSpeed;
     public float blastCooldown = 10f;
     [Tooltip("Electroblast: width of the ray (world units).")]
     public float blastWidth = 2.4f;
-    [Tooltip("Electroblast: speed dust and black holes are shoved away at.")]
-    public float blastHazardSpeed = 30f;
+    [Tooltip("Electroblast: how hard dust and black holes in the ray are pushed (1 = a full push; see Hazard.Shove).")]
+    public float blastHazardPush = 1f;
 
     public static readonly Color DashColor = new Color(0.55f, 0.85f, 1f);
     public static readonly Color BlastColor = new Color(1f, 0.92f, 0.55f);
@@ -100,6 +107,8 @@ public partial class GameManager
         if (ability == AbilityKind.None || pendulum == null || !AbilityHasElectron) { EndAbilityAim(); return; }
 
         Vector2 origin = pendulum.PivotPosition;
+        // The Alkali throw is measured from the electron it throws (the outermost), not the atom.
+        if (ability == AbilityKind.Throw) pendulum.OutermostPosition(out origin);
         var pointer = Pointer.current;
         if (pointer != null && cam != null)
         {
@@ -113,7 +122,7 @@ public partial class GameManager
         Vector2 throwTo = origin + aimDir * aimDistance;
         if (ability == AbilityKind.Dash) aimFx.ShowDash(origin, origin + aimDir * dashDistance, pendulum.BallCount, DashColor);
         else if (ability == AbilityKind.Blast) aimFx.ShowBlast(origin, aimDir, BlastLength, blastWidth, BlastColor);
-        else aimFx.ShowThrow(origin, throwTo, AlkaliBlastRadius, AlkaliColor);
+        else aimFx.ShowThrow(origin, throwTo, AlkaliThrowRange, AlkaliBlastRadius, AlkaliColor);
 
         if (Time.frameCount == aimStartFrame) return;   // the click that opened it
         var kb = Keyboard.current;
@@ -151,7 +160,7 @@ public partial class GameManager
     {
         if (!pendulum.SacrificeOutermost(DashColor, out _)) return;
         Vector2 to = from + aimDir * dashDistance;
-        pendulum.Dash(to - from, dashInvulnerable);
+        pendulum.Dash(to - from, dashInvulnerable, DashExitShare);
         abilityCooldown = dashCooldown;
 
         // An overcharged streak along the path, and a flash at both ends.
@@ -191,7 +200,7 @@ public partial class GameManager
             if (h == null) continue;
             float r = h.Type == HazardType.Asteroid ? h.radius : h.radius + 0.6f;
             if (!InRay(h.transform.position, r, origin, dir, length, half)) continue;
-            h.velocity = dir * blastHazardSpeed + h.velocity * 0.2f;
+            h.Shove(dir, blastHazardPush);
             ParticleBursts.Burst(h.transform.position, BlastColor, 18, 7f, 0.3f, 0.5f);
         }
 
@@ -223,7 +232,7 @@ public partial class GameManager
 public class AbilityAim : MonoBehaviour
 {
     LineRenderer path, edgeA, edgeB;
-    SpriteRenderer fill, ghost, ghostRing;
+    SpriteRenderer fill, ghost, ghostRing, rangeRing;
     static Material material;
 
     static Material Mat => material != null ? material : (material = new Material(Shader.Find("Sprites/Default")));
@@ -238,6 +247,7 @@ public class AbilityAim : MonoBehaviour
         a.fill = a.Sprite("Fill", ProcSprites.Pixel, 38);
         a.ghost = a.Sprite("Ghost", ProcSprites.Glow, 39);
         a.ghostRing = a.Sprite("GhostRing", ProcSprites.Ring, 39);
+        a.rangeRing = a.Sprite("RangeRing", ProcSprites.Ring, 37);   // the throw's reach, round its electron
         a.Hide();
         return a;
     }
@@ -281,7 +291,7 @@ public class AbilityAim : MonoBehaviour
         gameObject.SetActive(true);
         float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 8f);
         SetLine(path, from, to, new Color(c.r, c.g, c.b, 0.8f * pulse));
-        edgeA.enabled = edgeB.enabled = fill.enabled = false;
+        edgeA.enabled = edgeB.enabled = fill.enabled = rangeRing.enabled = false;
         ghost.enabled = ghostRing.enabled = true;
         ghost.transform.position = to;
         ghost.transform.localScale = Vector3.one * 1.6f;
@@ -291,14 +301,20 @@ public class AbilityAim : MonoBehaviour
         ghostRing.color = new Color(1f, 1f, 1f, 0.6f * pulse);
     }
 
-    /// <summary>Alkali throw: a line to the aimed point and the blast circle there.</summary>
-    public void ShowThrow(Vector2 from, Vector2 to, float blastRadius, Color c)
+    /// <summary>
+    /// Alkali throw: a line from the electron being thrown to the aimed point, the blast circle
+    /// there, and a faint ring round that electron showing how far it can go.
+    /// </summary>
+    public void ShowThrow(Vector2 from, Vector2 to, float range, float blastRadius, Color c)
     {
         gameObject.SetActive(true);
         float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 8f);
         SetLine(path, from, to, new Color(c.r, c.g, c.b, 0.8f * pulse));
         edgeA.enabled = edgeB.enabled = fill.enabled = false;
-        ghost.enabled = ghostRing.enabled = true;
+        ghost.enabled = ghostRing.enabled = rangeRing.enabled = true;
+        rangeRing.transform.position = from;
+        rangeRing.transform.localScale = Vector3.one * range / 0.485f;
+        rangeRing.color = new Color(c.r, c.g, c.b, 0.22f + 0.08f * pulse);
         ghost.transform.position = to;
         ghost.transform.localScale = Vector3.one * blastRadius * 1.4f;
         ghost.color = new Color(c.r, c.g, c.b, 0.18f * pulse);
@@ -315,7 +331,7 @@ public class AbilityAim : MonoBehaviour
         Vector2 side = new Vector2(-dir.y, dir.x) * width * 0.5f;
         Vector2 end = origin + dir * length;
         edgeA.enabled = edgeB.enabled = fill.enabled = true;
-        ghost.enabled = ghostRing.enabled = false;
+        ghost.enabled = ghostRing.enabled = rangeRing.enabled = false;
         SetLine(edgeA, origin + side, end + side, new Color(c.r, c.g, c.b, 0.75f * pulse));
         SetLine(edgeB, origin - side, end - side, new Color(c.r, c.g, c.b, 0.75f * pulse));
         SetLine(path, origin, end, new Color(1f, 1f, 1f, 0.35f * pulse));

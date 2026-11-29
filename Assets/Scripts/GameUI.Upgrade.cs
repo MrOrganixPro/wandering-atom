@@ -40,6 +40,9 @@ public partial class GameUI
         public IconStage stage;           // the upgrade's icon, which can play its animation
         public bool appeared;             // the offer has popped in (and played its animation)
         public bool hovered;              // the pointer was on it last frame
+        public bool skipped;              // the player skipped ahead: it pops in without its sounds
+        public bool intro;                // playing its animation as it's shown (the spotlight's on it)
+        public float dim;                 // 0..1: darkened while another offer has the spotlight
     }
 
     readonly Petal[] petals = new Petal[6];
@@ -75,6 +78,8 @@ public partial class GameUI
     void BuildUpgrade()
     {
         upgradeScreen = Layer(root);
+        // A tap anywhere while the offers are still coming in brings the rest in at once.
+        upgradeScreen.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0 && PetalsLive) SkipOffers(); });
         upgradeScreen.style.backgroundColor = new Color(0f, 0f, 0.02f, 0.62f);
 
         // Picks still waiting: one quantum each (refund picks use the character's color).
@@ -127,7 +132,8 @@ public partial class GameUI
             if (k < 0) return;
             Petal p = petals[k];
             if (p.unlockAge >= 0f) return;                 // a neutrino is still opening it
-            if (!PetalShown(p)) return;                    // its offer hasn't popped in yet
+            if (!OffersAllShown()) { SkipOffers(); return; }   // still coming in: a tap skips ahead, never picks
+            if (p.offer < 0 && locksAt < 0f) return;               // the locks aren't shown yet
             if (p.offer >= 0) gm.ChooseUpgrade(p.offer);   // GameManager ignores it while sealed
             else if (!TryUnlockPetal(p))
             {
@@ -207,19 +213,49 @@ public partial class GameUI
         return AtomCenter + new Vector2(d.x, -d.y);
     }
 
+    float offerSkipAt = -1f;   // state time the player skipped ahead at (-1: they didn't)
+    float locksAt = -1f;       // state time the locked petals came in, after the offers' intros (-1: not yet)
+
     /// <summary>
-    /// When a petal's contents come in, in state time: locks and a Character box with the
-    /// burst, the offers one after another, clockwise from the left (quicker in later rounds,
-    /// like the rest of the screen).
+    /// When a petal's contents come in, in state time: locks and a Character box with the burst;
+    /// the offers one at a time, clockwise from the left, each only after the one before has
+    /// popped in and played its whole animation, plus a short gap. Skipping brings the rest in
+    /// at once.
     /// </summary>
     float PetalAppearTime(Petal p, float open)
     {
         if (p.offer < 0 || p.mystery) return open;
-        return open + (OfferFirstDelay + p.offer * OfferStagger) * gm.PickPace;
+        float t = open + OfferFirstDelay * gm.PickPace;
+        foreach (var q in petals)
+            if (q.offer >= 0 && !q.mystery && q.offer < p.offer) t += OfferShowTime(q) + OfferGap;
+        return offerSkipAt >= 0f ? Mathf.Min(t, Mathf.Max(open, offerSkipAt)) : t;
     }
 
-    /// <summary>Its contents are on show (an offer has popped in), so it can be hovered and picked.</summary>
-    bool PetalShown(Petal p) => p.offer < 0 || p.mystery || p.appeared;
+    /// <summary>How long an offer takes to show in full: its pop-in, or its animation if longer.</summary>
+    static float OfferShowTime(Petal q) => Mathf.Max(AppearPopTime, q.stage != null ? AnimSeconds(q.stage.kind) : 0f);
+
+    /// <summary>Every offer has popped in (a neutrino still opening a petal doesn't count): picking can start.</summary>
+    bool OffersAllShown()
+    {
+        foreach (var p in petals)
+            if (p.offer >= 0 && !p.mystery && p.unlockAge < 0f && !p.appeared) return false;
+        return true;
+    }
+
+    /// <summary>Tap / Space while the offers are coming in: the rest come in at once, quietly.</summary>
+    void SkipOffers()
+    {
+        if (offerSkipAt >= 0f || OffersAllShown()) return;
+        offerSkipAt = gm.StateTime;
+        foreach (var p in petals)
+        {
+            if (p.offer >= 0 && !p.mystery && !p.appeared) p.skipped = true;
+            p.intro = false;   // the spotlight's over too: everything shows evenly
+        }
+    }
+
+    /// <summary>Its contents are on show (an offer has popped in; a lock once the offers are all in), so it can be hovered.</summary>
+    bool PetalShown(Petal p) => p.offer < 0 ? locksAt >= 0f : p.mystery || p.appeared;
 
     /// <summary>Petals open, nothing in flight: they can be hovered and picked.</summary>
     bool PetalsLive => !gm.UpgradeFinishing && gm.StateTime >= gm.OfferOpenTime;
@@ -232,6 +268,7 @@ public partial class GameUI
         builtOffer = gm.OfferVersion;
         ClearUnlocks();
         spinSoundDone = openDone = mysteryOpenDone = false;
+        offerSkipAt = locksAt = -1f;
         hoverPetal = -1;
         for (int i = 0; i < 3; i++) cometTheta[i] = Random.Range(0f, Mathf.PI * 2f);
 
@@ -255,16 +292,20 @@ public partial class GameUI
         atomFlash.BringToFront();
     }
 
+    /// <summary>A locked petal's color, and an offer's before it pops in (so nothing is given away).</summary>
+    static readonly Color LockedPetalColor = new Color(0.55f, 0.58f, 0.7f);
+
     /// <summary>Colors and contents for what the petal now holds (its offer, or a lock).</summary>
     void SetupPetal(Petal p)
     {
         p.mystery = p.offer >= 0 && p.offer == gm.MysteryIndex;
         p.rare = p.offer >= 0 && !p.mystery && GameManager.IsRare(gm.Offer[p.offer]);
-        p.color = p.offer >= 0 ? GameManager.UpgradeColor(gm.Offer[p.offer]) : new Color(0.55f, 0.58f, 0.7f);
+        p.color = p.offer >= 0 ? GameManager.UpgradeColor(gm.Offer[p.offer]) : LockedPetalColor;
         p.wobble = 0f;
         p.glint = null;
         p.stage = null;
-        p.appeared = p.hovered = false;
+        p.appeared = p.hovered = p.skipped = p.intro = false;
+        p.dim = 0f;
         BuildPetalContent(p);
     }
 
@@ -295,10 +336,7 @@ public partial class GameUI
             p.glint.style.position = Position.Absolute;
             p.glint.style.left = p.glint.style.top = 0;
             p.glint.style.opacity = 0f;
-            var l = Text(c, Loc.T("LOCKED", "KİLİTLİ"), 15, true, WithAlpha(Color.white, 0.35f));
-            l.style.marginTop = 6;
-            l.style.letterSpacing = 3;
-            return;
+            return;   // (no "LOCKED" label: the hollow says it; the hover panel explains)
         }
 
         GameManager.UpgradeType u = gm.Offer[p.offer];
@@ -624,6 +662,22 @@ public partial class GameUI
         }
         Color prism = Color.HSVToRGB(Mathf.Repeat(ut * 0.22f, 1f), 0.45f, 1f);
 
+        // The spotlight: while offers are being shown, the newest one still playing its intro is
+        // lit and the ones already shown are darker, so it's clear whose animation is playing.
+        int lit = -1, litOffer = -1;
+        foreach (var p in petals)
+        {
+            if (p.intro && (p.stage == null || p.stage.t < 0f)) p.intro = false;   // its animation finished
+            if (p.intro && p.offer > litOffer) { litOffer = p.offer; lit = p.index; }
+        }
+        // Once every offer is in and its intro has played out, the locked petals show what they are.
+        if (locksAt < 0f && T >= open && lit < 0 && OffersAllShown())
+        {
+            locksAt = T;
+        }
+        bool locksIn = locksAt >= 0f;
+        float sinceLocks = locksIn ? T - locksAt : 0f;
+
         foreach (var p in petals)
         {
             if (p.content == null) continue;
@@ -640,20 +694,32 @@ public partial class GameUI
             if (inNow && !p.appeared && p.offer >= 0 && (!p.mystery || mysteryOpen))
             {
                 p.appeared = justIn = true;
-                PlayStage(p.stage);
+                PlayStage(p.stage, !p.skipped);   // its sound plays as it's shown (not when skipped past)
+                p.intro = !p.skipped && p.stage != null && p.stage.kind != IconAnim.None;
             }
-            if (hover && !p.hovered && p.appeared) PlayStage(p.stage);   // (a sealed box keeps its secret)
+            // Coming onto a petal plays it again, silently (a sealed box keeps its secret).
+            if (hover && !p.hovered && p.appeared) PlayStage(p.stage, false);
             // A pointer already resting there as it pops in has seen it play: no replay next frame.
             p.hovered = hover || (justIn && hoverPetal == p.index);
-            Color c = p.color;
+            // An offer still waiting to pop in keeps a plain, neutral petal: its color would give it away.
+            bool waiting = p.offer >= 0 && !p.mystery && !p.appeared;
+            Color c = waiting ? LockedPetalColor : p.color;
             if (p.mystery && !mysteryOpen) c = CardGold;
-            if (p.rare) c = Color.Lerp(c, prism, 0.5f);
+            if (p.rare && !waiting) c = Color.Lerp(c, prism, 0.5f);
 
-            float fillA = p.offer < 0 ? 0.10f : hover ? 0.42f : 0.2f;
-            float edgeA = p.offer < 0 ? 0.22f : hover ? 1f : 0.65f;
-            Color edgeC = p.rare ? prism : c;
+            float fillA = p.offer < 0 || waiting ? 0.10f : hover ? 0.42f : 0.2f;
+            float edgeA = p.offer < 0 || waiting ? 0.22f : hover ? 1f : 0.65f;
+            Color edgeC = p.rare && !waiting ? prism : c;
+
+            // The spotlight (eased, so the hand-over is smooth): the lit one a touch brighter,
+            // the others already shown dimmed. Nobody is dimmed once the intros are over.
+            bool dimmed = lit >= 0 && p.index != lit && p.appeared && p.offer >= 0;
+            p.dim = Mathf.MoveTowards(p.dim, dimmed ? 1f : 0f, dt * 6f);
+            if (p.index == lit && !hover) { fillA = 0.3f; edgeA = 0.9f; }
+            fillA *= 1f - 0.55f * p.dim;
+            edgeA *= 1f - 0.6f * p.dim;
             // A neutrino to spend: the locks glow faintly, inviting a click.
-            if (p.offer < 0 && gm.Neutrinos > 0 && PetalsLive)
+            if (p.offer < 0 && gm.Neutrinos > 0 && PetalsLive && locksIn)
             {
                 bool lh = hoverPetal == p.index;
                 c = edgeC = Pickup.NeutrinoColor;
@@ -663,7 +729,7 @@ public partial class GameUI
             // ...and the socket's rim catches the light, a glint drifting back and forth.
             if (p.glint != null)
             {
-                bool shine = p.offer < 0 && gm.Neutrinos > 0 && PetalsLive;
+                bool shine = p.offer < 0 && gm.Neutrinos > 0 && PetalsLive && locksIn;
                 p.glint.style.opacity = shine ? 0.45f + 0.3f * Mathf.Sin(ut * 2.1f + p.index * 1.7f) : 0f;
                 p.glint.style.rotate = new Rotate(32f * Mathf.Sin(ut * 1.2f + p.index));
             }
@@ -671,10 +737,16 @@ public partial class GameUI
             p.edge.style.unityBackgroundImageTintColor = WithAlpha(Color.Lerp(edgeC, Color.white, flashIn), Mathf.Lerp(edgeA, 1f, flashIn));
             p.fill.style.opacity = p.edge.style.opacity = reveal;
 
-            bool popsIn = p.offer >= 0 && !p.mystery;   // the rest flash in with the burst
-            float pop = popsIn ? (inNow ? AppearScale(since) : 0.5f) : 1f + 0.22f * flashIn;
+            bool popsIn = p.offer >= 0 && !p.mystery;   // offers pop in one by one; locks after them all
+            bool isLock = p.offer < 0;
+            float pop = popsIn ? (inNow ? AppearScale(since) : 0.5f)
+                      : isLock ? (locksIn ? AppearScale(sinceLocks) : 0.5f)
+                      : 1f + 0.22f * flashIn;
             float s = pop * (hover ? 1.08f : 1f);
-            p.content.style.opacity = popsIn ? (inNow ? Mathf.Clamp01(since / 0.08f) : 0f) : reveal;
+            float shown = popsIn ? (inNow ? Mathf.Clamp01(since / 0.08f) : 0f)
+                        : isLock ? (locksIn ? Mathf.Clamp01(sinceLocks / 0.12f) : 0f) * reveal
+                        : reveal;
+            p.content.style.opacity = shown * (1f - 0.55f * p.dim);
             p.content.style.scale = new Scale(new Vector3(s, s, 1f));
             float wob = 7f * p.wobble * Mathf.Sin(ut * 50f);
             p.content.style.translate = new Translate(wob, Length.Percent(-50f));
@@ -770,9 +842,10 @@ public partial class GameUI
     {
         PendulumController pc = gm.Pendulum;
         if (pc == null) return;
-        bool away = st == GameManager.State.Upgrade;
+        // (On the title screen it hides too: the title's own big atom is the one on show.)
+        bool away = st == GameManager.State.Upgrade || st == GameManager.State.Title;
         // Back on the map a moment before the screen closes, so it never blinks out.
-        if (away && gm.UpgradeFinishing && gm.StateTime >= gm.AbsorbTime + gm.CoreReturnTime - 0.05f) away = false;
+        if (away && st == GameManager.State.Upgrade && gm.UpgradeFinishing && gm.StateTime >= gm.AbsorbTime + gm.CoreReturnTime - 0.05f) away = false;
         pc.upgradeHidden = away;
         if (st != GameManager.State.Upgrade)
         {

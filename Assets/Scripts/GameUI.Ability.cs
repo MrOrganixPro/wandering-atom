@@ -34,7 +34,6 @@ public partial class GameUI
         abilityButton.style.overflow = Overflow.Hidden;
         Radius(abilityButton, 33);
         abilityBox.Add(abilityButton);
-        Keycap(abilityBox, Loc.T("SPACE", "BOŞLUK"), 16).style.marginTop = 8;
 
         abilityIconHolder = Box(abilityButton);
         abilityShade = Box(abilityButton);   // the cooldown: a dark shade that drains from the top
@@ -84,7 +83,7 @@ public partial class GameUI
         abilityButton.style.scale = new Scale(new Vector3(s, s, 1f));
 
         if (aiming)
-            abilityHint.text = Loc.T("CLICK / SPACE  ·  ESC", "TIKLA / BOŞLUK  ·  ESC");
+            abilityHint.text = Loc.T("CLICK TO USE  ·  RIGHT CLICK TO CANCEL", "KULLANMAK İÇİN TIKLA  ·  İPTAL İÇİN SAĞ TIK");
         else if (!gm.AbilityHasElectron)
             abilityHint.text = Loc.T("NO ELECTRON", "ELEKTRON YOK");
         else abilityHint.text = "";

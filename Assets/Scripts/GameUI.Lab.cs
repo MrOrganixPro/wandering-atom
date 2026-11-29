@@ -462,7 +462,7 @@ public partial class GameUI
         dragHint.style.marginTop = 2;
 
         var bottom = Column(labScreen, 89f);
-        Button(bottom, null, Loc.T("BACK", "GERİ"), "ESC", Dim, false, CloseLab);
+        Button(bottom, null, Loc.T("BACK", "GERİ"), Dim, false, CloseLab);
 
         BuildLabTip();
         SyncLab();
@@ -761,19 +761,7 @@ public partial class GameUI
         if (chooserOpen && st != GameManager.State.Title && st != GameManager.State.GameOver) HideChooser();
         Show(labScreen, labOpen);
         UpdateChooser();
-        var lk = Keyboard.current;
-        if (!AnyOverlay && lk != null && lk.lKey.wasPressedThisFrame
-            && (st == GameManager.State.Title || (st == GameManager.State.GameOver && gm.StateTime > 0.8f)))
-        {
-            OpenLab();
-            return;
-        }
         if (!labOpen) return;
-
-        var kb = Keyboard.current;
-        if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame)) { CloseLab(); return; }
-        if (kb != null && labReveal < LabRevealEnd && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
-            SkipLabReveal();
 
         float dt = Time.unscaledDeltaTime, ut = Time.unscaledTime;
         labReveal = Mathf.Min(LabRevealEnd, labReveal + dt);

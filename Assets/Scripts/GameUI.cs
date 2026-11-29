@@ -62,13 +62,26 @@ public partial class GameUI : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// The shared button: a drifting hexagon (see Button). Its parts, and how far into its hover
+    /// and press it is, for UpdateButtons.
+    /// </summary>
     class MenuButton
     {
-        public VisualElement root;
+        public VisualElement root, glow, content, chevron, electron, ring;
+        public VisualElement[] trail;
         public Label label;
         public Color color;
         public bool primary, hover;
+        public bool disabled;              // greyed out: no hover life, a press only says "no"
+        public float hoverAmt, press, orbit, ringAge = 9f, enabledAmt = 1f;
+        public float spinAge;               // seconds into the hover electron's speed loop
+        public Color fill, edge, ringColor; // drawn by DrawButtonHex (set in UpdateButtons)
+        public float edgeWidth = 1.5f;
+        public float seed;                  // its own drift, so a column of buttons doesn't move in step
+        public readonly Vector2[] hex = new Vector2[6];
     }
+    const float HexDrift = 4f;              // how far a button's corners wander (px)
     readonly List<MenuButton> buttons = new List<MenuButton>();
 
     /// <summary>Icons of everything the run owns (pause and game-over screens).</summary>
@@ -95,8 +108,8 @@ public partial class GameUI : MonoBehaviour
     // --------------------------------------------------------------- screens
 
     VisualElement titleScreen, introScreen, pauseScreen, completeScreen, gameOverScreen, upgradeScreen;
-    Label titleName, titleBest, introLevel, completeTitle, gameOverLevel;
-    VisualElement titleAccent, quitButtonRoot, gameOverButtons, newRunColumn, completeCheck;
+    Label introLevel, completeTitle, gameOverLevel;
+    VisualElement quitButtonRoot, gameOverButtons, newRunColumn, completeCheck;
     Pips introStars, completeCoins, upgradePicks;
     MenuButton retryButton;
     Strip pauseStrip;
@@ -130,10 +143,25 @@ public partial class GameUI : MonoBehaviour
 
         root = doc.rootVisualElement;
         root.pickingMode = PickingMode.Ignore;
-        root.style.unityFontDefinition = FontDefinition.FromFont(Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+        LoadFonts();
+        root.style.unityFontDefinition = fontRegular;
 
         BuildAll();
         Loc.Changed += BuildAll;
+    }
+
+    // The UI's typeface: Chakra Petch (SIL Open Font License; Assets/Resources/Fonts, license
+    // beside it). Bold text uses the real Bold cut instead of a faked bold of the Regular.
+    static FontDefinition fontRegular, fontBold;
+
+    static void LoadFonts()
+    {
+        var fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        var regular = Resources.Load<Font>("Fonts/ChakraPetch-Regular");
+        var bold = Resources.Load<Font>("Fonts/ChakraPetch-Bold");
+        fontRegular = FontDefinition.FromFont(regular != null ? regular : fallback);
+        fontBold = FontDefinition.FromFont(bold != null ? bold : regular != null ? regular : fallback);
+        if (regular == null) Debug.LogWarning("GameUI: Resources/Fonts/ChakraPetch-Regular is missing; using the built-in font.");
     }
 
     /// <summary>(Re)builds every screen; also used when the language changes.</summary>
@@ -160,6 +188,7 @@ public partial class GameUI : MonoBehaviour
         BuildChooser();
         BuildLesson();
         BuildStory();   // last: it covers everything
+        BuildFadeLayer();   // ...except the fade to black, which covers even that
     }
 
     void OnDestroy()
@@ -211,7 +240,8 @@ public partial class GameUI : MonoBehaviour
     {
         var l = new Label(text) { pickingMode = PickingMode.Ignore };
         l.style.fontSize = size;
-        l.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
+        l.style.unityFontDefinition = bold ? fontBold : fontRegular;   // the real Bold cut (no faked bold)
+        l.style.unityFontStyleAndWeight = FontStyle.Normal;
         l.style.color = color;
         l.style.unityTextAlign = align;
         l.style.whiteSpace = wrap ? WhiteSpace.Normal : WhiteSpace.NoWrap;
@@ -301,28 +331,123 @@ public partial class GameUI : MonoBehaviour
     }
 
     /// <summary>Big clickable menu button: icon, label and the keyboard key that does the same.</summary>
-    MenuButton Button(VisualElement parent, Sprite icon, string label, string key, Color color, bool primary, System.Action onClick)
+    const int ButtonTrail = 8;   // the hover electron's trail dots (the back ones only show when it streaks)
+
+    // The hover electron's speed: it bursts in blazing, cools down, then keeps the normal pace.
+    const float SpinBlaze = 0.3f, SpinSlow = 0.6f;
+    const float SpinLap = 4.5f;         // normal pace: one lap round the button this long (s)
+    const float SpinPeak = 22f;         // the blazing speed, in normal speeds (about 5 laps a second)
+    const float SparkSize = 12f, SparkOutline = 2.5f;   // the hover electron, and the dark ring round it
+
+    /// <summary>The hover electron's speed 'age' seconds into a hover, in normal speeds (SpinPeak down to 1).</summary>
+    static float SpinSpeed(float age)
     {
-        var b = new MenuButton { color = color, primary = primary };
+        if (age < SpinBlaze) return SpinPeak;
+        float t = age - SpinBlaze;
+        if (t >= SpinSlow) return 1f;                               // the normal pace, for as long as it's hovered
+        float k = 1f - Mathf.Pow(1f - t / SpinSlow, 2f);            // braking hard, then easing in
+        return Mathf.Lerp(SpinPeak, 1f, k);
+    }
+
+    /// <summary>
+    /// The shared button: a dark glass hexagon, pointed at both ends, with a thin edge in its color
+    /// (the primary one is filled). Its corners drift slowly, like the atom info panel's. On hover the edge and a glow inside wake up, a small electron
+    /// runs round the border, a chevron slides in and the label leans after it, with a soft tick.
+    /// On press it squashes and springs back and a ring pulses out. All of it is animated in
+    /// UpdateButtons.
+    /// </summary>
+    MenuButton Button(VisualElement parent, Sprite icon, string label, Color color, bool primary, System.Action onClick)
+    {
+        var b = new MenuButton { color = color, primary = primary, seed = buttons.Count * 2.37f };
+        float h = primary ? 62f : 50f;
         var e = new VisualElement { pickingMode = PickingMode.Position };
         e.style.flexDirection = FlexDirection.Row;
         e.style.alignItems = Align.Center;
-        e.style.justifyContent = Justify.Center;
-        e.style.height = primary ? 66 : 54;
-        e.style.minWidth = primary ? 280 : 230;
-        e.style.paddingLeft = e.style.paddingRight = 22;
-        e.style.marginTop = e.style.marginBottom = 7;
+        e.style.height = h;
+        e.style.minWidth = primary ? 300 : 260;
+        e.style.paddingLeft = 32;
+        e.style.paddingRight = 24;
+        e.style.marginTop = e.style.marginBottom = 6;
         e.style.marginLeft = e.style.marginRight = 10;
-        Radius(e, 12);
-        Border(e, 2.5f, color);
+        e.style.overflow = Overflow.Visible;
+        e.generateVisualContent += mgc => DrawButtonHex(b, mgc, false);
+
+        // A soft glow inside it, woken by hover (first, so it sits under everything else).
+        b.glow = Box(e);
+        b.glow.pickingMode = PickingMode.Ignore;
+        b.glow.style.position = Position.Absolute;
+        b.glow.style.left = Length.Percent(-10);
+        b.glow.style.right = Length.Percent(-10);
+        b.glow.style.top = -h * 0.6f;
+        b.glow.style.bottom = -h * 0.6f;
+        b.glow.style.backgroundImage = new StyleBackground(ProcSprites.Glow);
+        b.glow.style.unityBackgroundImageTintColor = color;
+        b.glow.style.opacity = 0f;
+
+        // The chevron, icon and label lean right together on hover; the keycap stays put.
         Color fg = primary ? Ink : color;
-        if (icon != null) Icon(e, icon, primary ? 30 : 24, fg).style.marginRight = 12;
-        b.label = Text(e, label, primary ? 28 : 22, true, fg);
+        b.content = Row(e);
+        b.content.pickingMode = PickingMode.Ignore;
+        b.content.style.flexGrow = 1;
+        b.chevron = Icon(b.content, ProcSprites.Arrow, 14, fg);
+        b.chevron.style.marginRight = 8;
+        b.chevron.style.opacity = 0f;
+        if (icon != null) Icon(b.content, icon, primary ? 28 : 22, fg).style.marginRight = 12;
+        b.label = Text(b.content, label, primary ? 27 : 21, true, fg);
+        b.label.style.letterSpacing = 2;
         if (primary) b.label.style.textShadow = new TextShadow { color = Color.clear };
-        if (key != null) Keycap(e, key, 24, WithAlpha(fg, 0.75f)).style.marginLeft = 16;
-        e.RegisterCallback<PointerEnterEvent>(_ => b.hover = true);
+
+        // The electron that runs round the border on hover, and its trail.
+        Color spark = primary ? Color.white : Color.Lerp(color, Color.white, 0.7f);
+        b.trail = new VisualElement[ButtonTrail];
+        for (int i = ButtonTrail - 1; i >= 0; i--)
+        {
+            float size = 8f * (1f - 0.09f * (i + 1));
+            var dot = Icon(e, ProcSprites.Ball, size, spark);
+            dot.pickingMode = PickingMode.Ignore;
+            dot.style.position = Position.Absolute;
+            dot.style.opacity = 0f;
+            b.trail[i] = dot;
+        }
+        // The electron: a bright ball ringed in the button's edge color (set in UpdateButtons).
+        float ring = SparkSize + 2f * SparkOutline;
+        b.electron = Box(e);
+        b.electron.pickingMode = PickingMode.Ignore;
+        b.electron.style.position = Position.Absolute;
+        b.electron.style.width = b.electron.style.height = ring;
+        b.electron.style.alignItems = Align.Center;
+        b.electron.style.justifyContent = Justify.Center;
+        Radius(b.electron, ring * 0.5f);
+        b.electron.style.backgroundColor = primary ? Color.white : color;
+        Icon(b.electron, ProcSprites.Ball, SparkSize, spark).pickingMode = PickingMode.Ignore;
+        b.electron.style.opacity = 0f;
+
+        // The ring a press sends out.
+        b.ring = Box(e);
+        b.ring.pickingMode = PickingMode.Ignore;
+        b.ring.style.position = Position.Absolute;
+        b.ring.style.left = b.ring.style.right = b.ring.style.top = b.ring.style.bottom = 0;
+        b.ringColor = primary ? Color.white : color;
+        b.ring.generateVisualContent += mgc => DrawButtonHex(b, mgc, true);
+        b.ring.style.opacity = 0f;
+
+        e.RegisterCallback<PointerEnterEvent>(_ =>
+        {
+            b.hover = true;
+            b.orbit = 0f;
+            b.spinAge = 0f;   // every hover bursts in blazing
+            Sfx.Play("tick", 0.22f);
+        });
         e.RegisterCallback<PointerLeaveEvent>(_ => b.hover = false);
-        e.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) { onClick(); Sfx.Click(); } });
+        e.RegisterCallback<PointerDownEvent>(ev =>
+        {
+            if (ev.button != 0) return;
+            if (b.disabled) { b.press = 0.5f; Sfx.Play("full", 0.4f); return; }
+            b.press = 1f;
+            b.ringAge = 0f;
+            onClick();
+            Sfx.Click();
+        });
         parent.Add(e);
         b.root = e;
         buttons.Add(b);
@@ -331,15 +456,132 @@ public partial class GameUI : MonoBehaviour
 
     void UpdateButtons()
     {
+        float dt = Time.unscaledDeltaTime;
         foreach (var b in buttons)
         {
-            if (b.root.resolvedStyle.display == DisplayStyle.None) { b.hover = false; continue; }
-            Color bg = b.primary ? WithAlpha(Color.Lerp(b.color, Color.white, b.hover ? 0.25f : 0f), 0.95f)
-                                 : (b.hover ? WithAlpha(b.color, 0.25f) : WithAlpha(Panel, 0.85f));
-            b.root.style.backgroundColor = bg;
-            float s = b.hover ? 1.05f : 1f;
-            b.root.style.scale = new Scale(new Vector3(s, s, 1f));
+            if (b.root.resolvedStyle.display == DisplayStyle.None) { b.hover = false; b.hoverAmt = 0f; continue; }
+            b.hoverAmt = Mathf.MoveTowards(b.hoverAmt, b.hover && !b.disabled ? 1f : 0f, dt * 6f);
+            b.enabledAmt = Mathf.MoveTowards(b.enabledAmt, b.disabled ? 0f : 1f, dt * 5f);
+            float on = b.enabledAmt;
+            b.press = Mathf.MoveTowards(b.press, 0f, dt * 4f);
+            b.ringAge += dt;
+            float h = b.hoverAmt * b.hoverAmt * (3f - 2f * b.hoverAmt);
+
+            // Body, edge and glow.
+            Color grey = new Color(0.3f, 0.32f, 0.38f, 0.85f);   // disabled: a dull, flat hexagon
+            b.fill = Color.Lerp(grey, b.primary
+                ? WithAlpha(Color.Lerp(b.color, Color.white, 0.2f * h), 0.95f)
+                : Color.Lerp(WithAlpha(Panel, 0.78f), new Color(b.color.r * 0.18f, b.color.g * 0.18f, b.color.b * 0.18f, 0.9f), h), on);
+            b.content.style.opacity = Mathf.Lerp(0.45f, 1f, on);
+            b.edgeWidth = 1.5f + 0.5f * h;
+            b.edge = b.primary ? WithAlpha(Color.white, 0.25f + 0.6f * h) : WithAlpha(b.color, 0.5f + 0.5f * h);
+            b.root.MarkDirtyRepaint();   // its corners never stop drifting
+            b.glow.style.opacity = (b.primary ? 0.45f : 0.3f) * h;
+
+            // Squash on press, springing back past full size.
+            float p = b.press, squash = 1f - 0.08f * p * p + 0.03f * Mathf.Sin(Mathf.PI * p) * (1f - p);
+            float sc = (1f + 0.025f * h) * squash;
+            b.root.style.scale = new Scale(new Vector3(sc, sc, 1f));
+
+            // The chevron slides in; the label leans after it.
+            b.chevron.style.opacity = h;
+            b.chevron.style.translate = new Translate(-8f * (1f - h), 0f);
+            b.content.style.translate = new Translate(4f * h, 0f);
+
+            // The electron runs round the border (the hexagon as it is this frame).
+            float w = b.root.resolvedStyle.width, ht = b.root.resolvedStyle.height;
+            bool sized = !float.IsNaN(w) && !float.IsNaN(ht) && w > 1f && ht > 1f;
+            if (sized && h > 0.001f)
+            {
+                ButtonHex(b, w, ht);
+                float perim = 0f;
+                for (int i = 0; i < 6; i++) perim += Vector2.Distance(b.hex[i], b.hex[(i + 1) % 6]);
+                b.spinAge += dt;
+                float speed = SpinSpeed(b.spinAge), blaze = (speed - 1f) / (SpinPeak - 1f);
+                b.orbit = Mathf.Repeat(b.orbit + dt * speed * perim / SpinLap, perim);
+                PlaceOnHex(b.electron, b.orbit, b.hex, SparkSize + 2f * SparkOutline);
+                b.electron.style.backgroundColor = WithAlpha(b.edge, 1f);   // ringed in the button's own edge color
+                b.electron.style.opacity = h;
+                // The trail streaks out and brightens with the speed: a short tail at normal pace.
+                float gap = Mathf.Lerp(3.5f, 15f, Mathf.Sqrt(blaze));
+                for (int i = 0; i < b.trail.Length; i++)
+                {
+                    PlaceOnHex(b.trail[i], Mathf.Repeat(b.orbit - (i + 1) * gap, perim), b.hex, 8f * (1f - 0.09f * (i + 1)));
+                    float fall = 1f - (i + 1) / (float)(b.trail.Length + 1);
+                    b.trail[i].style.opacity = Mathf.Clamp01(h * Mathf.Lerp(0.55f, 0.95f, blaze) * Mathf.Lerp(fall * fall, fall, blaze));
+                }
+            }
+            else
+            {
+                b.electron.style.opacity = 0f;
+                foreach (var d in b.trail) d.style.opacity = 0f;
+            }
+
+            // A press sends a ring out.
+            float q = Mathf.Clamp01(b.ringAge / 0.4f);
+            b.ring.style.opacity = b.ringAge < 0.4f ? 0.8f * (1f - q) : 0f;
+            if (b.ringAge < 0.4f) b.ring.MarkDirtyRepaint();
+            float rs = 1f + 0.18f * (1f - (1f - q) * (1f - q));
+            b.ring.style.scale = new Scale(new Vector3(rs, 1f + (rs - 1f) * 2.2f, 1f));
         }
+    }
+
+    /// <summary>
+    /// The button's hexagon this moment, into b.hex (clockwise from the top left): pointed at both
+    /// ends, each corner wandering slowly on its own path, never far enough in to touch the label.
+    /// </summary>
+    static void ButtonHex(MenuButton b, float w, float h)
+    {
+        float t = Time.unscaledTime, c = h * 0.4f, m = 1f;   // m: keeps the stroke inside the box
+        float A(int i) => 0.5f + 0.5f * Mathf.Sin(t * (0.7f + 0.13f * i) + i * 1.9f + b.seed);
+        float B(int i) => 0.5f + 0.5f * Mathf.Sin(t * (0.55f + 0.11f * i) + i * 3.1f + b.seed * 1.7f);
+        b.hex[0] = new Vector2(c + (A(0) * 2f - 1f) * HexDrift, m + B(0) * HexDrift * 0.7f);
+        b.hex[1] = new Vector2(w - c + (A(1) * 2f - 1f) * HexDrift, m + B(1) * HexDrift * 0.7f);
+        b.hex[2] = new Vector2(w - m - A(2) * HexDrift * 1.4f, h * 0.5f + (B(2) * 2f - 1f) * HexDrift);
+        b.hex[3] = new Vector2(w - c + (A(3) * 2f - 1f) * HexDrift, h - m - B(3) * HexDrift * 0.7f);
+        b.hex[4] = new Vector2(c + (A(4) * 2f - 1f) * HexDrift, h - m - B(4) * HexDrift * 0.7f);
+        b.hex[5] = new Vector2(m + A(5) * HexDrift * 1.4f, h * 0.5f + (B(5) * 2f - 1f) * HexDrift);
+    }
+
+    /// <summary>Draws a button's hexagon (its body and edge), or for 'ring' the press ring's outline.</summary>
+    void DrawButtonHex(MenuButton b, MeshGenerationContext mgc, bool ring)
+    {
+        Rect r = (ring ? b.ring : b.root).layout;
+        if (float.IsNaN(r.width) || r.width < 4f || r.height < 4f) return;
+        ButtonHex(b, r.width, r.height);
+        var p = mgc.painter2D;
+        p.lineJoin = LineJoin.Miter;
+        p.BeginPath();
+        p.MoveTo(b.hex[0]);
+        for (int i = 1; i < 6; i++) p.LineTo(b.hex[i]);
+        p.ClosePath();
+        if (ring)
+        {
+            p.strokeColor = b.ringColor;
+            p.lineWidth = 2f;
+            p.Stroke();
+            return;
+        }
+        p.fillColor = b.fill;
+        p.Fill();
+        p.strokeColor = b.edge;
+        p.lineWidth = b.edgeWidth;
+        p.Stroke();
+    }
+
+    /// <summary>Puts a dot of 'size' at distance 's' round a closed polygon's border.</summary>
+    static void PlaceOnHex(VisualElement dot, float s, Vector2[] poly, float size)
+    {
+        Vector2 at = poly[0];
+        for (int i = 0; i < poly.Length; i++)
+        {
+            Vector2 a = poly[i], c = poly[(i + 1) % poly.Length];
+            float len = Vector2.Distance(a, c);
+            if (s <= len || i == poly.Length - 1) { at = Vector2.Lerp(a, c, len > 0f ? Mathf.Clamp01(s / len) : 0f); break; }
+            s -= len;
+        }
+        dot.style.left = at.x - size * 0.5f;
+        dot.style.top = at.y - size * 0.5f;
     }
 
     Strip MakeStrip(VisualElement parent)
@@ -480,9 +722,6 @@ public partial class GameUI : MonoBehaviour
         var move = LegendGroup(controlsHint);
         foreach (var k in new[] { "W", "A", "S", "D" }) Keycap(move, k).style.marginRight = 3;
         LegendWord(move, Loc.T("move", "hareket"));
-        var pause = LegendGroup(controlsHint);
-        Keycap(pause, "ESC");
-        LegendWord(pause, Loc.T("pause", "duraklat"));
         Show(controlsHint, false);
     }
 
@@ -502,54 +741,21 @@ public partial class GameUI : MonoBehaviour
         }
     }
 
-    void BuildTitle()
-    {
-        titleScreen = Layer(root);
-        titleScreen.style.backgroundColor = new Color(0f, 0f, 0.02f, 0.35f);
-
-        var col = Column(titleScreen, 17f);
-        titleName = Text(col, GameName, 88, true, Pickup.OrbColor);
-        titleName.style.letterSpacing = 10;
-        titleAccent = Box(col);
-        titleAccent.style.height = 3;
-        titleAccent.style.width = 420;
-        titleAccent.style.marginTop = 6;
-        titleAccent.style.backgroundColor = WithAlpha(Pickup.OrbColor, 0.6f);
-        Radius(titleAccent, 1.5f);
-        titleBest = Text(col, "", 18, true, Dim);
-        titleBest.style.marginTop = 12;
-        titleBest.style.letterSpacing = 3;
-
-        var buttonsCol = Column(titleScreen, 45f);
-        Button(buttonsCol, ProcSprites.Arrow, Loc.T("PLAY", "OYNA"), Loc.T("SPACE", "BOŞLUK"), Pickup.OrbColor, true, () => gm.NewRun());
-        Button(buttonsCol, ProcSprites.Photon, Loc.T("INDEX", "DİZİN"), "I", Pickup.Gold, false, () => OpenIndex());
-        Button(buttonsCol, ProcSprites.DataChip, Loc.T("LAB", "LABORATUVAR"), "L", Lab.DataColor, false, () => OpenLab());
-        Button(buttonsCol, null, Loc.T("STORY", "HİKÂYE"), null, Dim, false, () => gm.PlayStory());
-        quitButtonRoot = Button(buttonsCol, null, Loc.T("QUIT", "ÇIKIŞ"), null, Dim, false, () => gm.QuitApp()).root;
-
-        // Top-right: language switch.
-        var langs = Row(titleScreen);
-        langs.style.position = Position.Absolute;
-        langs.style.right = 24;
-        langs.style.top = 20;
-        LanguageChip(langs, Language.English, "EN");
-        LanguageChip(langs, Language.Turkish, "TR");
-        Show(quitButtonRoot, GameManager.CanQuitApp);
-    }
 
     /// <summary>Small EN / TR toggle; the active one is filled.</summary>
     void LanguageChip(VisualElement parent, Language lang, string code)
     {
         bool on = Loc.Current == lang;
         var e = new VisualElement { pickingMode = PickingMode.Position };
-        e.style.width = 52;
-        e.style.height = 34;
+        e.style.width = 50;
+        e.style.height = 28;
         e.style.marginLeft = 6;
         e.style.justifyContent = Justify.Center;
-        Radius(e, 8);
-        Border(e, 2f, on ? Pickup.OrbColor : WithAlpha(Color.white, 0.3f));
+        Radius(e, 14);
+        Border(e, 1.5f, on ? Pickup.OrbColor : WithAlpha(Color.white, 0.25f));
         e.style.backgroundColor = on ? WithAlpha(Pickup.OrbColor, 0.9f) : WithAlpha(Panel, 0.7f);
-        var l = Text(e, code, 17, true, on ? Ink : Dim);
+        var l = Text(e, code, 14, true, on ? Ink : Dim);
+        l.style.letterSpacing = 2;
         l.style.textShadow = new TextShadow { color = Color.clear };
         e.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) { Loc.Current = lang; Sfx.Click(); } });
         parent.Add(e);
@@ -590,10 +796,10 @@ public partial class GameUI : MonoBehaviour
         pauseStrip.row.style.minHeight = 46;
 
         var buttonsCol = Column(pauseScreen, 50f);
-        Button(buttonsCol, ProcSprites.Arrow, Loc.T("RESUME", "DEVAM"), "ESC", Pickup.OrbColor, true, () => gm.Resume());
-        Button(buttonsCol, ProcSprites.TurnArrow, Loc.T("RESTART", "YENİDEN BAŞLA"), "R", Color.white, false, () => gm.RetryLevel());
-        Button(buttonsCol, ProcSprites.Photon, Loc.T("INDEX", "DİZİN"), "I", Pickup.Gold, false, () => OpenIndex());
-        Button(buttonsCol, null, Loc.T("MENU", "MENÜ"), "M", Dim, false, () => gm.QuitToTitle());
+        Button(buttonsCol, ProcSprites.Arrow, Loc.T("RESUME", "DEVAM"), Pickup.OrbColor, true, () => gm.Resume());
+        Button(buttonsCol, ProcSprites.TurnArrow, Loc.T("RESTART", "YENİDEN BAŞLA"), Color.white, false, () => gm.RetryLevel());
+        Button(buttonsCol, ProcSprites.IndexTable, Loc.T("INDEX", "DİZİN"), Pickup.Gold, false, () => OpenIndex());
+        Button(buttonsCol, null, Loc.T("MENU", "MENÜ"), Dim, false, () => gm.QuitToTitle());
     }
 
     void BuildComplete()
@@ -632,17 +838,17 @@ public partial class GameUI : MonoBehaviour
         var retryCol = Box(gameOverButtons);
         retryCol.style.alignItems = Align.Center;
         retryCol.style.marginLeft = retryCol.style.marginRight = 16;
-        retryButton = Button(retryCol, ProcSprites.TurnArrow, "", "R", Pickup.OrbColor, true, () => gm.RetryLevel());
+        retryButton = Button(retryCol, ProcSprites.TurnArrow, "", Pickup.OrbColor, true, () => gm.RetryLevel());
 
         newRunColumn = Box(gameOverButtons);
         newRunColumn.style.alignItems = Align.Center;
         newRunColumn.style.marginLeft = newRunColumn.style.marginRight = 16;
-        Button(newRunColumn, ProcSprites.Arrow, Loc.T("LEVEL 1", "SEVİYE 1"), "N", Color.white, false, () => gm.NewRun()).root.style.marginTop = 13;
+        Button(newRunColumn, ProcSprites.Arrow, Loc.T("LEVEL 1", "SEVİYE 1"), Color.white, false, () => gm.NewRun()).root.style.marginTop = 13;
 
         var labCol = Box(gameOverButtons);
         labCol.style.alignItems = Align.Center;
         labCol.style.marginLeft = labCol.style.marginRight = 16;
-        Button(labCol, ProcSprites.DataChip, Loc.T("LAB", "LABORATUVAR"), "L", Lab.DataColor, false, () => OpenLab()).root.style.marginTop = 13;
+        Button(labCol, ProcSprites.DataChip, Loc.T("LAB", "LABORATUVAR"), Lab.DataColor, false, () => OpenLab()).root.style.marginTop = 13;
     }
 
     // ---------------------------------------------------------------- update
@@ -668,16 +874,14 @@ public partial class GameUI : MonoBehaviour
         UpdateStory(st);
         UpdateLesson(st);
         UpdateButtons();
+        UpdateFade();   // GameUI.Title: the fade to black between screens (outlives them)
+        if (st != GameManager.State.Title) titleWasShown = false;   // coming back to it plays the intro again
 
         switch (st)
         {
             case GameManager.State.Title:
             {
-                float ut = Time.unscaledTime;
-                titleName.style.translate = new Translate(0f, 4f * Mathf.Sin(ut * 1.3f));
-                titleName.style.color = Color.Lerp(Pickup.OrbColor, Color.white, 0.15f + 0.15f * Mathf.Sin(ut * 2f));
-                titleAccent.style.width = 380f + 60f * (0.5f + 0.5f * Mathf.Sin(ut * 1.3f));
-                titleBest.text = gm.BestLevel > 1 ? Loc.T("BEST  LEVEL ", "EN YÜKSEK  SEVİYE ") + gm.BestLevel : "";
+                UpdateTitle();   // GameUI.Title
                 break;
             }
 

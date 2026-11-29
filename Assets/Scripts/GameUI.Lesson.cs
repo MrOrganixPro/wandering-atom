@@ -40,15 +40,14 @@ public partial class GameUI
 
         FillLesson(GameManager.LessonKind.Shell);
 
-        // Bottom: the keys, as in the story.
+        // Bottom: how to carry on, as in the story.
         lessonContinue = Row(lessonScreen);
         lessonContinue.style.position = Position.Absolute;
         lessonContinue.style.left = lessonContinue.style.right = 0;
         lessonContinue.style.bottom = 30;
         lessonContinue.style.justifyContent = Justify.Center;
         lessonContinue.style.alignItems = Align.Center;
-        Keycap(lessonContinue, Loc.T("SPACE", "BOŞLUK"), 22);
-        Text(lessonContinue, Loc.T("continue", "devam"), 15, false, Dim).style.marginLeft = 8;
+        Text(lessonContinue, Loc.T("click to continue", "devam etmek için tıkla"), 15, false, Dim);
 
         Show(lessonScreen, false);
     }
@@ -122,8 +121,8 @@ public partial class GameUI
                 Color a = GameManager.AlkaliColor;
                 AddLessonLine(Loc.T("ALKALI METAL", "ALKALİ METAL"), 48, true, a, 6).style.marginBottom = 34;
                 AddLessonLine(Loc.T("Your outer electron is " + Hi("loose", a) + ".", "Dış elektronun " + Hi("gevşek", a) + "."), 30, false, StoryInk, 0);
-                AddLessonLine(Loc.T("Throw it with SPACE or the ability button: it explodes and comes back.",
-                                    "BOŞLUK ya da yetenek tuşuyla fırlat: patlar ve geri döner."), 30, false, StoryInk, 0).style.marginBottom = 34;
+                AddLessonLine(Loc.T("Throw it with the ability button: it explodes and comes back.",
+                                    "Yetenek tuşuyla fırlat: patlar ve geri döner."), 30, false, StoryInk, 0).style.marginBottom = 34;
                 AddLessonLine(Loc.T("Only at 3, 11, 19, 37\u2026 electrons.", "Yalnızca 3, 11, 19, 37\u2026 elektronda."), 30, true, Danger, 0);
                 break;
             }
@@ -192,10 +191,8 @@ public partial class GameUI
 
         if (on)
         {
-            // Space / Enter / click: show every line now; once all are shown, carry on playing.
-            var kb = UnityEngine.InputSystem.Keyboard.current;
-            bool next = lessonClicked || (kb != null && (kb.spaceKey.wasPressedThisFrame
-                        || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame));
+            // A click: show every line now; once all are shown, carry on playing.
+            bool next = lessonClicked;
             if (gm.TeachTime < 0.4f) next = false;   // not the press that was already happening
             if (next)
             {

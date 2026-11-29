@@ -63,9 +63,13 @@ public static class Sfx
         clips["shimmer"] = Shimmer();            // the glowing / shining upgrades' animation
         clips["electronSplit"] = ElectronPart(true);    // the electron upgrades' animation: coming apart...
         clips["electronMerge"] = ElectronPart(false);   // ...and back together
+        clips["clickOpen"] = LatchClick(true);          // New Orbital / Electron Binding: a high click...
+        clips["clickLock"] = LatchClick(false);         // ...and a lower one as it locks in
         clips["recycleQuanta"] = RecycleMerge(true);    // the Recyclers' animation: merged into a quantum...
         clips["recycleStability"] = RecycleMerge(false); // ...or into stability
-        clips["whoosh"] = Whoosh();              // the moving upgrades' animation                    // an ability armed: was "charge", which outlasted quick aims
+        clips["whoosh"] = Whoosh();              // the moving upgrades' animation
+        clips["ionWhirl"] = IonWhirl();          // Lonely Ion's animation
+        clips["buzz"] = NeonBuzz();              // the selection screen's info panel switching on                    // an ability armed: was "charge", which outlasted quick aims
         clips["positronium"] = Positronium();   // used to be "charge", which outlasted the spiral
         clips["annihilate"] = Annihilate();      // used to be "zap"
         clips["heal"] = Heal();                  // these five used to be "orb" too
@@ -104,6 +108,7 @@ public static class Sfx
         clips["gammaRain"] = clips["charge"];
         clips["secondWind"] = clips["meltdown"];
         clips["overcharge"] = clips["charge"];
+        clips["startPick"] = clips["reveal"];
 
         // Recorded sounds (Assets/Resources/Sfx) replace the synthesized ones.
         foreach (var (key, file) in Files)
@@ -133,6 +138,7 @@ public static class Sfx
         ("secondWind", "second_wind_charging_sfx"),
         ("explode", "Explosion"),
         ("overcharge", "overcharge_zap"),
+        ("startPick", "magic_click"),
     };
 
     /// <summary>Length in seconds of a sound (0 if there is none).</summary>
@@ -270,13 +276,17 @@ public static class Sfx
         public float sub;                // a deep punch under the hit (120 to 35 Hz), 0..1
         public float thump;              // a body blow under the hit (180 to 60 Hz, quicker), 0..1
         public float crack;              // a bright crack at the very start, 0..1
+        public float air;                // brightens the top end (a shelf from about 4 kHz up), 0..1
+        public float decay;              // how long the room rings (its feedback, 0.78 normally; 0 = normal)
+        public float tail = 0.5f;        // seconds the room keeps ringing after the sound itself ends
     }
 #pragma warning restore 0649
 
     static readonly Tuning[] Tunings =
     {
         // The arpeggios: in key, a little softer on top, in the room.
-        new Tuning { key = "levelStart", peak = 0.4f, highCut = 10000f, room = 0.3f, toKey = true },
+        // Level start: brighter (no top cut, a lifted top end), two semitones down, ringing out longer.
+        new Tuning { key = "levelStart", peak = 0.45f, room = 0.5f, pitch = -2f, air = 0.6f, decay = 0.9f, tail = 2f },
         new Tuning { key = "levelComplete", peak = 0.5f, highCut = 10000f, room = 0.35f, toKey = true },
         new Tuning { key = "neutrino", peak = 0.45f, highCut = 12000f, room = 0.4f, toKey = true },
         // Game over: in key, a touch softer on top and in the room.
@@ -284,6 +294,8 @@ public static class Sfx
         new Tuning { key = "explode", peak = 0.9f, highCut = 6500f, room = 0.3f, maxLength = 2.2f, sub = 0.35f },
         // Conductive overcharged: the crackle kept, the harshest top taken off, short enough to stay out of the way.
         new Tuning { key = "overcharge", peak = 0.55f, highCut = 11000f, room = 0.25f, maxLength = 1f },
+        // START on the selection screen: the click, in key, ending with the 1.3 s transition.
+        new Tuning { key = "startPick", peak = 0.55f, highCut = 12000f, room = 0.3f, maxLength = 1.4f, toKey = true },
     };
 
     /// <summary>
@@ -316,13 +328,15 @@ public static class Sfx
         int body = Mathf.Max(1, Mathf.Min(left, (int)(tu.maxLength * rate)));
         bool capped = body < left;
         int fade = capped ? Mathf.Min(body, rate / 2) : Mathf.Min(body, rate / 50);
-        int total = body + rate / 2;   // room tail
+        int total = body + (int)(Mathf.Max(0.1f, tu.tail) * rate);   // room tail
         bool cut = tu.highCut < 19000f;
         var lpL = new Svf { rate = rate };
         var lpR = new Svf { rate = rate };
         var crackF = new Svf { rate = rate };
+        var airL = new Svf { rate = rate };
+        var airR = new Svf { rate = rate };
         var rng = new System.Random(113);
-        var room = new Room();
+        var room = tu.decay > 0f ? new Room(tu.decay) : new Room();
         var data = new float[total * 2];
         float max = 1e-6f;
         for (int i = 0; i < total; i++)
@@ -342,6 +356,13 @@ public static class Sfx
                     lpR.Run(r, tu.highCut, 0.7f);
                     l = lpL.Low;
                     r = lpR.Low;
+                }
+                if (tu.air > 0f)   // the top end lifted: its highs added back on top
+                {
+                    airL.Run(l, 4000f, 0.7f);
+                    airR.Run(r, 4000f, 0.7f);
+                    l += airL.High * tu.air;
+                    r += airR.High * tu.air;
                 }
 
                 float t = i / (float)rate, layer = 0f;
@@ -540,7 +561,7 @@ public static class Sfx
     /// </summary>
     static readonly Dictionary<string, float> Vary = new Dictionary<string, float>
     {
-        { "orb", 0.02f }, { "hit", 0.02f },
+        { "orb", 0.02f }, { "hit", 0.02f }, { "clickOpen", 0.015f }, { "clickLock", 0.015f },
         { "heal", 0.015f }, { "pick", 0.015f }, { "neutrinoLand", 0.01f }, { "uiOpen", 0.03f }, { "research", 0.02f }, { "coin", 0.012f }, { "star", 0.012f }, { "recycle", 0.05f }, { "full", 0.02f },
         { "pop", 0.06f }, { "snap", 0.08f }, { "zap", 0.04f }, { "boost", 0.03f }, { "repel", 0.03f },
         { "shoot", 0.05f }, { "sputter", 0.06f }, { "explode", 0.03f },
@@ -548,6 +569,7 @@ public static class Sfx
         { "heartbeat", 0.02f }, { "whirr", 0.03f }, { "swell", 0.02f }, { "shrink", 0.02f },
         { "shimmer", 0.015f }, { "electronSplit", 0.02f }, { "electronMerge", 0.02f },
         { "recycleQuanta", 0.015f }, { "recycleStability", 0.015f }, { "whoosh", 0.05f },
+        { "ionWhirl", 0.015f }, { "buzz", 0.02f },
     };
 
     static AudioSource[] voices = new AudioSource[0];
@@ -1086,16 +1108,23 @@ public static class Sfx
     /// two soft, low thumps (a sine dropping 90 to 48 Hz with a muffled knock in it), the
     /// second one quicker and a little lighter.
     /// </summary>
+    /// <summary>
+    /// How long the upgrade animations take compared with how they're written (GameUI.UpgradeAnim
+    /// runs them 1 / this faster). The sounds timed to one are built at the same pace.
+    /// </summary>
+    public const float UpgradeAnimPace = 0.75f;
+    const float P = UpgradeAnimPace;
+
     static AudioClip Heartbeat()
     {
         var knock = new Svf();
         var rng = new System.Random(163);
-        return Design("heartbeat", 0.55f, 0.3f, 0.2f, 0.55f, t =>
+        return Design("heartbeat", 0.55f * P, 0.3f, 0.2f, 0.55f, t =>
         {
             float v = 0f;
             for (int i = 0; i < 2; i++)
             {
-                float at = i == 0 ? 0f : 0.24f, tt = t - at;
+                float at = i == 0 ? 0f : 0.24f * P, tt = t - at;
                 if (tt < 0f) continue;
                 float level = i == 0 ? 1f : 0.7f;
                 float thump = Mathf.Sin(Tau * Glide(tt, 90f + 10f * i, 48f, 22f)) * Env(tt, 0.004f, i == 0 ? 14f : 17f);
@@ -1103,7 +1132,7 @@ public static class Sfx
                 v += (thump + body) * level;
             }
             knock.Run(Noise(rng), 420f, 0.8f);
-            float k = knock.Low * (Env(t, 0.001f, 60f) + 0.7f * Env(t - 0.24f, 0.001f, 70f)) * 1.4f;
+            float k = knock.Low * (Env(t, 0.001f, 60f) + 0.7f * Env(t - 0.24f * P, 0.001f, 70f)) * 1.4f;
             return v + k;
         });
     }
@@ -1118,11 +1147,11 @@ public static class Sfx
         var air = new Svf();
         var rng = new System.Random(167);
         float phase = 0f;
-        const float Dur = 0.85f;
+        const float Dur = 0.85f * P;
         return Design("whirr", Dur, 0.3f, 0.25f, 0.4f, t =>
         {
             float k = Mathf.Clamp01(t / Dur), slow = Mathf.Pow(1f - k, 3f);
-            phase += (4f + 30f * slow) / Rate;                          // the pulses slow down with the spin
+            phase += (4f + 30f * slow) / (Rate * P);                          // the pulses slow down with the spin
             float pulse = 0.35f + 0.65f * Mathf.Abs(Mathf.Sin(Mathf.PI * phase));
             air.Run(Noise(rng), 500f + 1700f * slow, 2.2f);
             float hum = Mathf.Sin(Tau * Glide(t, 420f, 140f, 4f)) * 0.18f;
@@ -1137,7 +1166,7 @@ public static class Sfx
     /// </summary>
     static AudioClip ClockTicks()
     {
-        const float Sweep = 0.9f;
+        const float Sweep = 0.9f * P;
         const int Ticks = 6;
         var at = new float[Ticks];
         for (int i = 0; i < Ticks; i++)   // when the hand reaches (i + 1) sixths of a turn
@@ -1172,15 +1201,15 @@ public static class Sfx
     {
         var air = new Svf();
         var rng = new System.Random(grow ? 179 : 181);
-        const float Dur = 0.7f;
+        const float Dur = 0.7f * P;
         return Design(grow ? "swell" : "shrink", Dur, 0.45f, 0.3f, 0.38f, t =>
         {
-            float k = Mathf.Clamp01(t / 0.32f), q = k * k * (3f - 2f * k);   // the change takes about a third of a second
+            float k = Mathf.Clamp01(t / (0.32f * P)), q = k * k * (3f - 2f * k);   // the change takes about a third of the animation
             float hz = grow ? 500f + 2800f * q : 3300f - 2800f * q;
             air.Run(Noise(rng), hz, 2.4f);
             float f0 = grow ? Note(69) : Note(74), f1 = grow ? Note(74) : Note(69);
             float tone = Mathf.Sin(Tau * Glide(t, f0, f1, 9f)) * 0.3f;
-            float env = Mathf.Clamp01(t / 0.08f) * Mathf.Exp(-Mathf.Max(0f, t - 0.2f) * 4.5f);
+            float env = Mathf.Clamp01(t / 0.08f) * Mathf.Exp(-Mathf.Max(0f, t - 0.2f * P) * 4.5f / P);
             return (air.Band * 1.4f + tone) * env;
         });
     }
@@ -1195,13 +1224,13 @@ public static class Sfx
         var air = new Svf();
         var rng = new System.Random(191);
         int[] notes = { 86, 89, 93, 98 };
-        return Design("shimmer", 0.9f, 0.7f, 0.4f, 0.35f, t =>
+        return Design("shimmer", 0.9f * P, 0.7f, 0.4f, 0.35f, t =>
         {
-            float swell = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.9f));   // in and out, like the glow
+            float swell = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / (0.9f * P)));   // in and out, like the glow
             float bells = 0f;
             for (int i = 0; i < notes.Length; i++)
             {
-                float tt = t - i * 0.07f;
+                float tt = t - i * 0.07f * P;
                 if (tt < 0f) continue;
                 float wob = 1f + 0.003f * Mathf.Sin(tt * (9f + 2f * i));
                 bells += Mathf.Sin(Tau * Note(notes[i]) * wob * tt) * Mathf.Clamp01(tt * 60f) * Mathf.Exp(-tt * 2.5f) * (1f - 0.15f * i);
@@ -1216,6 +1245,29 @@ public static class Sfx
     /// one up to F5 and one down to A4, like it divides) or coming back together (two tones closing
     /// in on D5 from either side, landing with a soft pop and a small D6 ping).
     /// </summary>
+    /// <summary>
+    /// New Orbital's and Electron Binding's pair: two crisp, satisfying clicks like a latch. Each
+    /// is a sharp snap (a contact, and a second one a few ms after, as real switches do), a short
+    /// tonal body and a soft thump. The first is high and light (A6); the second, as it locks in,
+    /// lower and fuller (D6).
+    /// </summary>
+    static AudioClip LatchClick(bool first)
+    {
+        var snap = new Svf();
+        var rng = new System.Random(first ? 211 : 223);
+        float f = first ? Note(93) : Note(86);
+        float thump = first ? 0.35f : 0.7f;
+        return Design(first ? "clickOpen" : "clickLock", 0.09f, 0.18f, 0.12f, 0.42f, t =>
+        {
+            snap.Run(Noise(rng), first ? 4200f : 3400f, 1.6f);
+            float contact = Env(t, 0.0003f, 420f) + 0.55f * Env(t - 0.006f, 0.0003f, 480f);   // "cl-ick"
+            float body = Mathf.Sin(Tau * f * t) * Env(t, 0.0008f, 70f) * 0.55f
+                       + Mathf.Sin(Tau * f * 2.76f * t) * Env(t, 0.0008f, 140f) * 0.2f;
+            float low = Mathf.Sin(Tau * Glide(t, f * 0.25f, f * 0.16f, 60f)) * Env(t, 0.001f, 55f) * thump;
+            return snap.Band * 2.2f * contact + body + low;
+        });
+    }
+
     static AudioClip ElectronPart(bool split)
     {
         var puff = new Svf();
@@ -1302,6 +1354,66 @@ public static class Sfx
             float env = Mathf.Clamp01(t / 0.05f) * Mathf.Exp(-Mathf.Max(0f, t - Mid) * 11f);
             float tone = Mathf.Sin(Tau * Glide(t, Note(69), Note(62), 12f)) * 0.12f;
             return (air.Band * 1.6f + tone) * env;
+        });
+    }
+
+    /// <summary>
+    /// Lonely Ion: three particles racing round their orbits, flung fast and slowing (the same
+    /// ease as the animation, 1.1 s). Three small glass tones (D6, F6, A6), one per particle,
+    /// each brightening as its particle swings past the front, faster at first and then lazily,
+    /// over a faint swish that thins out as they slow.
+    /// </summary>
+    static AudioClip IonWhirl()
+    {
+        var air = new Svf();
+        var rng = new System.Random(229);
+        const float Dur = 1.1f * P;
+        int[] notes = { 86, 89, 93 };
+        return Design("ionWhirl", Dur, 0.6f, 0.35f, 0.38f, t =>
+        {
+            float k = Mathf.Clamp01(t / Dur);
+            float travel = Mathf.PI * 2.5f * (1f - Mathf.Pow(1f - k, 4f));   // as GameUI.UpgradeAnim's Orbits
+            float speed = Mathf.Pow(1f - k, 3f);
+            float fade = Mathf.Clamp01(t / 0.08f) * Mathf.Clamp01((Dur - t) / 0.25f);
+            float v = 0f;
+            for (int i = 0; i < 3; i++)
+            {
+                float pass = 0.5f + 0.5f * Mathf.Cos(travel + i * Mathf.PI * 2f / 3f);   // nearest the front at 1
+                pass *= pass;
+                v += Mathf.Sin(Tau * Note(notes[i]) * t + 0.4f * Mathf.Sin(Tau * Note(notes[i]) * 2f * t)) * (0.15f + 0.85f * pass) * (1f - 0.15f * i);
+            }
+            air.Run(Noise(rng), 1500f + 2500f * speed, 1.8f);
+            return (v * 0.3f + air.Band * 0.9f * speed) * fade;
+        });
+    }
+
+    /// <summary>
+    /// A panel switching on like a neon tube: a mains hum on D3 (in the music's key) with its
+    /// buzzy harmonics, flickering on and off a couple of times before it holds, a fizz of bright
+    /// noise on each strike, and a gentle fade.
+    /// </summary>
+    static AudioClip NeonBuzz()
+    {
+        var fizz = new Svf();
+        var rng = new System.Random(233);
+        float[] strikes = { 0f, 0.04f };                // a quick blink, then it holds
+        float[] lengths = { 0.02f, 1f };
+        return Design("buzz", 0.2f, 0.12f, 0.12f, 0.22f, t =>
+        {
+            float on = 0f, strike = 0f;
+            for (int i = 0; i < strikes.Length; i++)
+            {
+                float tt = t - strikes[i];
+                if (tt < 0f || tt > lengths[i]) continue;
+                on = Mathf.Max(on, Mathf.Clamp01(tt / 0.004f));
+                strike = Mathf.Max(strike, Mathf.Exp(-tt * 90f));
+            }
+            float f = Note(50) * (1f + 0.01f * Mathf.Min(1f, t * 8f));   // D3, settling a hair sharp
+            float hum = 0f;
+            for (int k = 1; k <= 4; k++) hum += Mathf.Sin(Tau * f * k * t) / k * (k % 2 == 0 ? 0.5f : 1f);   // fewer, softer harmonics
+            float tail = Mathf.Exp(-Mathf.Max(0f, t - 0.04f) * 16f);
+            fizz.Run(Noise(rng), 4200f, 1.4f);
+            return (hum * 0.3f * tail + fizz.Band * (strike * 0.6f + 0.08f * on * tail)) * on;
         });
     }
 
@@ -1582,12 +1694,15 @@ public static class Sfx
     /// </summary>
     class Room
     {
-        const float Feedback = 0.78f, Damp = 0.35f;
+        const float Damp = 0.35f;
+        readonly float Feedback = 0.78f;   // higher rings longer (0.9: about twice as long)
         readonly float[][] comb = new float[8][];
         readonly int[] combPos = new int[8];
         readonly float[] combLp = new float[8];
         readonly float[][] ap = new float[4][];
         readonly int[] apPos = new int[4];
+
+        public Room(float feedback) : this() { Feedback = Mathf.Clamp(feedback, 0.5f, 0.95f); }
 
         public Room()
         {

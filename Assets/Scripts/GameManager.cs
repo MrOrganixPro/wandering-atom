@@ -495,21 +495,26 @@ public partial class GameManager : MonoBehaviour
     // Upgrade screen timing: each quantum of a round plays faster than the one before.
     /// <summary>1 for the first quantum of a round, then faster (smaller) for each further one.</summary>
     public float PickPace => Mathf.Max(upgradeMinPace, Mathf.Pow(upgradeSpeedup, pickNumber));
-    public float PickFlyTime => upgradeFlyTime * PickPace;
+    /// <summary>
+    /// The upgrade screen's opening (the core flying in, the quantum flying in and spinning up, a
+    /// Character box's reveal) runs at this share of the times set above (in the scene).
+    /// </summary>
+    const float UpgradeOpenPace = 0.6f;
+    public float PickFlyTime => upgradeFlyTime * PickPace * UpgradeOpenPace;
     public int PickNumber => pickNumber;
     /// <summary>Picked upgrade flying into the core (after every pick, scaled by the pace).</summary>
     public float AbsorbTime => upgradeAbsorbTime * PickPace;
-    public float CoreFlyTime => upgradeCoreFlyTime;
+    public float CoreFlyTime => upgradeCoreFlyTime * UpgradeOpenPace;
     public float CoreReturnTime => upgradeCoreReturnTime;
     /// <summary>State time at which the quantum starts flying in: after the core arrives (first pick) or after the last pick was absorbed.</summary>
-    public float PickStartTime => pickNumber == 0 ? upgradeCoreFlyTime : AbsorbTime;
+    public float PickStartTime => pickNumber == 0 ? CoreFlyTime : AbsorbTime;
     /// <summary>The last pick of the round was made: it is being absorbed, then the core flies back to the map.</summary>
     public bool UpgradeFinishing => upgradeFinishing;
     public int LastPickIndex => lastPickIndex;
     /// <summary>State time at which the atom opens and its upgrades can be picked.</summary>
-    public float OfferOpenTime => PickStartTime + (upgradeFlyTime + upgradeSpinTime) * PickPace;
+    public float OfferOpenTime => PickStartTime + (upgradeFlyTime + upgradeSpinTime) * PickPace * UpgradeOpenPace;
     /// <summary>State time at which a Character box (if any) bursts open.</summary>
-    public float MysteryOpenTime => OfferOpenTime + Mathf.Max(0.5f, mysteryRevealTime) * PickPace;
+    public float MysteryOpenTime => OfferOpenTime + Mathf.Max(0.5f, mysteryRevealTime) * PickPace * UpgradeOpenPace;
     public UpgradeType LastPicked => lastPicked;
     public int LastPickVersion => lastPickVersion;
 
@@ -1109,7 +1114,7 @@ public partial class GameManager : MonoBehaviour
             case UpgradeType.AlkaliBlast:
                 return "+" + alkaliBlastPerUpgrade.ToString("0.#") + Loc.T(" blast radius", " patlama yarıçapı");
             case UpgradeType.AlkaliRange:
-                return "+" + alkaliRangePerUpgrade.ToString("0.#") + Loc.T(" throw range", " atış menzili");
+                return Loc.T("Throw it further", "Daha uzağa fırlat");   // (how much further isn't shown)
             case UpgradeType.AlkaliReload:
                 return "\u2212" + alkaliCooldownPerUpgrade.ToString("0.#") + Loc.T(" s throw cooldown", " sn atış bekleme süresi");
             default: return Loc.T("Electrons survive\n+1 more hit", "Elektronlar bir darbeye\ndaha dayanır");
@@ -1782,7 +1787,7 @@ public partial class GameManager : MonoBehaviour
             radius = Mathf.Max(radius, Vector2.Distance(c, corner));
         }
         spawner.CancelWarnings();
-        NobleWave.Spawn(c, radius + 0.5f, 14f, Color.white, false);
+        NobleWave.Spawn(c, radius + 0.5f, 1f, Color.white, false);   // a full push on dust and black holes
         ShockRing.Spawn(c, radius * 0.6f, Color.white);
         Sfx.Play("repel");
         Sfx.Play("explode", 0.6f);
@@ -1878,8 +1883,6 @@ public partial class GameManager : MonoBehaviour
         switch (state)
         {
             case State.Title:
-                if (OverlayOpen) break;
-                if (ConfirmPressed()) NewRun();
                 break;
             case State.Playing:
                 if (teaching)
@@ -1906,7 +1909,6 @@ public partial class GameManager : MonoBehaviour
                     ToggleAbilityAim();
                 if (character != Character.Challenger)
                     runMaxElectrons = Mathf.Max(runMaxElectrons, pendulum.ElectronTotal);
-                if (PausePressed()) SetPaused(true);
                 break;
             case State.Upgrade:
                 // Picks are made by clicking a petal (GameUI). After the last one, wait for the
@@ -1918,12 +1920,7 @@ public partial class GameManager : MonoBehaviour
                     StartLevel(level + 1, false);
                 }
                 break;
-            case State.Paused:
-                if (OverlayOpen) break;
-                if (kb != null && kb.rKey.wasPressedThisFrame) RetryLevel();
-                else if (kb != null && kb.mKey.wasPressedThisFrame) QuitToTitle();
-                else if (PausePressed() || ConfirmPressed()) Resume();
-                break;
+
             case State.LevelComplete:
                 if (stateTime > levelCompleteDelay)
                 {
@@ -1939,13 +1936,7 @@ public partial class GameManager : MonoBehaviour
                     SetState(State.GameOver);
                 }
                 break;
-            case State.GameOver:
-                if (stateTime > 0.8f && kb != null && !OverlayOpen)
-                {
-                    if (kb.rKey.wasPressedThisFrame || ConfirmPressed()) RetryLevel();
-                    else if (kb.nKey.wasPressedThisFrame) NewRun();
-                }
-                break;
+
         }
 
         if (music != null)
@@ -1978,12 +1969,6 @@ public partial class GameManager : MonoBehaviour
         UpdateBackground(udt);
     }
 
-    /// <summary>Keyboard confirm (mouse / touch go through the on-screen buttons).</summary>
-    static bool ConfirmPressed()
-    {
-        var kb = Keyboard.current;
-        return kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
-    }
 
     // ------------------------------------------------------ menu actions (UI buttons)
 
@@ -1999,8 +1984,9 @@ public partial class GameManager : MonoBehaviour
             SetState(State.Story);
             return;
         }
-        // Characters bought in the Lab: choose what to start as (GameUI calls StartRun).
-        if (state != State.Paused && Lab.AnyCharacterUnlocked)
+        // Every PLAY goes through the selection screen ("pick your ATOM"; GameUI calls StartRun),
+        // even before anything is researched (the locked ones show what there is to unlock).
+        if (state != State.Paused)
         {
             if (!OverlayOpen) GameUI.OpenChooser();
             return;
@@ -2087,11 +2073,6 @@ public partial class GameManager : MonoBehaviour
         if (CanQuitApp) Application.Quit();
     }
 
-    static bool PausePressed()
-    {
-        var kb = Keyboard.current;
-        return kb != null && (kb.escapeKey.wasPressedThisFrame || kb.pKey.wasPressedThisFrame);
-    }
 
     void UpdateCamera(float udt)
     {

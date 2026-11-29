@@ -447,6 +447,31 @@ public static class ProcSprites
     });
 
     /// <summary>Photon: a glowing wave packet (a short wave under a bell-shaped envelope).</summary>
+    /// <summary>
+    /// The Index's icon: a tiny periodic table. Its silhouette in rounded cells: the two lone
+    /// corners on top (H and He), the two tall columns on the left, the block on the right and a
+    /// full row along the bottom. The first cell (hydrogen) is a touch brighter.
+    /// </summary>
+    public static Sprite IndexTable => Build("IndexTable", 128, 128, 128f, (x, y) =>
+    {
+        const int Cols = 6, Rows = 4;
+        const float Pitch = 1.9f / Cols, Top = Rows * Pitch * 0.5f;
+        float cx = (x + 0.95f) / Pitch, cy = (Top - y) / Pitch;
+        int col = Mathf.FloorToInt(cx), row = Mathf.FloorToInt(cy);
+        if (col < 0 || col >= Cols || row < 0 || row >= Rows) return Color.clear;
+        bool on = row == 0 ? col == 0 || col == Cols - 1               // H ... He
+                : row < Rows - 1 ? col <= 1 || col >= Cols - 2         // the tall left pair, the block on the right
+                : true;                                                // a full row, the middle filled in
+        if (!on) return Color.clear;
+        // A rounded square in the middle of its cell.
+        float lx = (cx - col - 0.5f) * Pitch, ly = (cy - row - 0.5f) * Pitch;
+        const float Half = Pitch * 0.41f, Round = 0.05f;
+        float qx = Mathf.Abs(lx) - (Half - Round), qy = Mathf.Abs(ly) - (Half - Round);
+        float outside = new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude + Mathf.Min(Mathf.Max(qx, qy), 0f) - Round;
+        float a = AA(-outside, 0.025f);
+        return Gray(1f, a * (row == 0 && col == 0 ? 1f : 0.78f));
+    });
+
     public static Sprite Photon => Build("Photon", 128, 128, 128f, (x, y) =>
     {
         const float k = Mathf.PI * 4f;
