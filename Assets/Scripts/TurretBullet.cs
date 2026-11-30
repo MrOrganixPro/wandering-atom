@@ -24,6 +24,7 @@ public class TurretBullet : MonoBehaviour
         b.color = color;
         b.glow = Make(go.transform, "Glow", ProcSprites.Glow, new Color(color.r, color.g, color.b, 0.45f), 12, new Vector3(0.7f, 0.35f, 1f));
         b.core = Make(go.transform, "Core", ProcSprites.Ball, Color.Lerp(color, Color.white, 0.55f), 13, new Vector3(0.36f, 0.1f, 1f));
+        Skin3D.Add(b.core, 2.5f);   // a white-hot 3D slug
     }
 
     static SpriteRenderer Make(Transform parent, string name, Sprite sprite, Color c, int order, Vector3 scale)

@@ -24,6 +24,7 @@ public class LooseElectron : MonoBehaviour
         e.size = size;
         e.glow = Sprite(go.transform, ProcSprites.Glow, new Color(color.r, color.g, color.b, 0.5f), -61, size * 2.8f);
         e.body = Sprite(go.transform, ProcSprites.Electron, color, -60, size);
+        Skin3D.Add(e.body);
         ParticleBursts.Burst(pos, Color.Lerp(color, Color.white, 0.5f), 8, 3f, 0.18f, 0.35f);
     }
 

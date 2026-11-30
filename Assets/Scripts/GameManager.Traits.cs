@@ -468,7 +468,7 @@ public class AlkaliShot : MonoBehaviour
         go.transform.position = from;
         Color c = GameManager.AlkaliColor;
         Sprite(go.transform, ProcSprites.Glow, new Color(c.r, c.g, c.b, 0.6f), 41, 1.1f);
-        Sprite(go.transform, ProcSprites.Electron, c, 42, 0.42f);
+        Skin3D.Add(Sprite(go.transform, ProcSprites.Electron, c, 42, 0.42f));
         var trail = go.AddComponent<TrailRenderer>();
         trail.time = 0.18f;
         trail.widthMultiplier = 0.28f;
@@ -481,7 +481,7 @@ public class AlkaliShot : MonoBehaviour
         Current = s;
     }
 
-    static void Sprite(Transform parent, Sprite sprite, Color c, int order, float scale)
+    static SpriteRenderer Sprite(Transform parent, Sprite sprite, Color c, int order, float scale)
     {
         var go = new GameObject("Sprite");
         go.transform.SetParent(parent, false);
@@ -490,6 +490,7 @@ public class AlkaliShot : MonoBehaviour
         sr.sprite = sprite;
         sr.color = c;
         sr.sortingOrder = order;
+        return sr;
     }
 
     /// <summary>Level over, death, a new run: it rejoins the atom at once.</summary>

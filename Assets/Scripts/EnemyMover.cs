@@ -180,11 +180,16 @@ public class EnemyMover : MonoBehaviour
         glow = Child("Glow", ProcSprites.Glow, new Color(color.r, color.g, color.b, 0.4f), 19, bodyScale * 2.3f);
         bodySR = Child("Body", bodySprite, color, 20, bodyScale);
         body = bodySR.transform;
+        Skin3D.Add(bodySR);
         coreBase = type == EnemyType.Brute ? bodyScale * 0.3f : bodyScale * 0.2f;
         core = Child("Core", ProcSprites.Ball, Color.Lerp(color, Color.white, 0.6f), 21, coreBase);
+        // Its bright heart shows on the 3D body's face: pinned in front, over the center.
+        DepthPin.Add(core, -bodyScale * 0.55f);
+        if (type == EnemyType.Brute) core.enabled = false;   // the alpha particle is just its four nucleons
 
         if (type == EnemyType.Shard)   // free radical: its one unpaired electron whirls around it
             radical = Child("Unpaired", ProcSprites.Ball, Color.Lerp(color, Color.white, 0.7f), 22, bodyScale * 0.32f);
+        if (radical != null) Skin3D.Add(radical);
         if (type == EnemyType.Missile)
         {
             lockLight = Child("LockLight", ProcSprites.Ball, Color.clear, 22, 0.12f);
@@ -218,7 +223,7 @@ public class EnemyMover : MonoBehaviour
         float ang = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
         // The positron's "+" stays upright.
         body.localRotation = type == EnemyType.Missile ? Quaternion.identity : Quaternion.Euler(0f, 0f, ang);
-        if (lockLight != null) lockLight.transform.localPosition = (Vector3)(moveDirection * bodyScale * 0.32f);
+        if (lockLight != null) lockLight.transform.localPosition = (Vector3)(moveDirection * bodyScale * 0.32f) + new Vector3(0f, 0f, -bodyScale * 0.5f);
     }
 
     void Update()
@@ -446,6 +451,7 @@ public class EnemyMover : MonoBehaviour
         cap.glow.transform.SetParent(root, false);
         cap.body.transform.SetParent(root, false);
         cap.glow.transform.localPosition = cap.body.transform.localPosition = Vector3.zero;
+        Skin3D.Add(cap.body);
         captured.Add(cap);
         ParticleBursts.Burst(from, Color.Lerp(c, Color.white, 0.5f), 10, 3f, 0.2f, 0.35f);
     }

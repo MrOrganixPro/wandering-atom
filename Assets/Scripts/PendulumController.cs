@@ -158,6 +158,7 @@ public class PendulumController : MonoBehaviour
         // orbit, never through them. 'blocked' marks one pressed against something this step.
         public bool blocked;
         public SpriteRenderer armor;
+        public Skin3D skin;        // the 3D electron (b.body drives it)
         public Vector2 pos, vel;
         public bool taut = true;
         public float spacing, snap, snapFlash;
@@ -423,6 +424,7 @@ public class PendulumController : MonoBehaviour
         float size = BallWorldSize;
         b.glow = NewSprite("Glow", b.bob, ProcSprites.Glow, new Color(c.r, c.g, c.b, 0.5f), 9, size * 2.8f);
         b.body = NewSprite("Body", b.bob, ProcSprites.Electron, c, 10, size);
+        b.skin = Skin3D.Add(b.body);
         b.armor = NewSprite("Armor", b.bob, ProcSprites.Ring, Color.clear, 11, size * 1.45f);
         b.hp = Mathf.Max(1, ballMaxHits);
         b.halogenBond = halogenBonds;
@@ -510,6 +512,17 @@ public class PendulumController : MonoBehaviour
         return new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * inner * Mathf.Sqrt((i + 0.5f) / count);
     }
 
+    /// <summary>A new nucleon (a 3D ball) in the core's cluster.</summary>
+    SpriteRenderer NucleonSprite(int i)
+    {
+        var sr = NewSprite("Nucleon" + i, podBody.transform, ProcSprites.Ball, Color.clear, 5, 1f);
+        nucleons.Add(sr);
+        return sr;
+    }
+
+    /// <summary>How deep the drawn orbits tilt: depth per unit of distance from the core.</summary>
+    const float OrbitDepth = 0.6f;
+
     public static bool IsProton(int i) => Mathf.Repeat(i * 0.618034f, 1f) < 0.5f;   // H = 1 proton, He = 2 + 2, ...
 
     /// <summary>
@@ -526,7 +539,7 @@ public class PendulumController : MonoBehaviour
         nucleusShown = Mathf.MoveTowards(nucleusShown, target, dt * rate);
         int n = Mathf.CeilToInt(nucleusShown - 0.001f);
         while (nucleons.Count < n)
-            nucleons.Add(NewSprite("Nucleon" + nucleons.Count, podBody.transform, ProcSprites.Ball, Color.clear, 5, 1f));
+            Skin3D.Add(NucleonSprite(nucleons.Count), 0.6f);
 
         float shown = Mathf.Max(1f, nucleusShown);
         float R = Mathf.Min(nucleusMaxRadius, nucleusBaseRadius + nucleusGrowth * Mathf.Sqrt(shown));
@@ -549,8 +562,9 @@ public class PendulumController : MonoBehaviour
             float rr = inner * Mathf.Sqrt((i + 0.5f) / shown);
             Vector2 p = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr;
             p += new Vector2(Mathf.Sin(t * (5f + i % 7) + i), Mathf.Cos(t * (4.3f + i % 5) + i * 1.7f)) * d * 0.05f;
-            // Inner nucleons sit on top (closer to the camera).
-            sr.transform.localPosition = new Vector3(p.x * unit, p.y * unit, -0.001f * (nucleons.Count - i));
+            // A ball of nucleons: the inner ones bulge toward the camera, the rim ones sit back.
+            float dome = Mathf.Sqrt(Mathf.Max(0f, R * R - rr * rr));
+            sr.transform.localPosition = new Vector3(p.x * unit, p.y * unit, -dome * 0.85f * unit);
             float pop = grow < 1f ? grow * (1f + 0.5f * Mathf.Sin(grow * Mathf.PI)) : 1f;
             sr.transform.localScale = Vector3.one * d * unit * pop;
 
@@ -705,7 +719,7 @@ public class PendulumController : MonoBehaviour
     void ReadInput()
     {
         Camera cam = Camera.main;
-        float wpp = cam != null ? 2f * cam.orthographicSize / Screen.height : 0.01f;
+        float wpp = View25D.PlaneUnitsPerPixel;
 
         // Keyboard: WASD / arrows thrust.
         Vector2 keyThrust = Vector2.zero;
@@ -773,7 +787,7 @@ public class PendulumController : MonoBehaviour
     bool OverPivot(Vector2 screenPos, Camera cam)
     {
         if (cam == null) return false;
-        Vector2 w = cam.ScreenToWorldPoint(screenPos);
+        Vector2 w = View25D.ScreenToPlane(screenPos);
         return (w - PivotPosition).sqrMagnitude < grabRadius * grabRadius;
     }
 
@@ -1041,6 +1055,15 @@ public class PendulumController : MonoBehaviour
             Color c = b == special ? AlkaliHighlight.Value : ShellColor(b.shell);
             if (b == special) speed01 = Mathf.Max(speed01, 0.5f + 0.3f * Mathf.Sin(Time.time * 6f));   // a bigger, pulsing glow
             b.body.color = Color.Lerp(c, Color.white, b.damageFlash);
+            // 2.5D: each energy level is drawn as a tilted orbit, so its electrons pass in front of
+            // the core on one side and behind it on the other. Only the picture: they still play
+            // (and are shown) on the plane where they are.
+            if (b.skin != null)
+            {
+                float tilt = (25f + 67f * b.shell) * Mathf.Deg2Rad;
+                Vector2 rel = b.pos - PivotPosition;
+                b.skin.depth = (-rel.x * Mathf.Sin(tilt) + rel.y * Mathf.Cos(tilt)) * OrbitDepth;
+            }
 
             // Armor ring: one extra ring brightness per extra hit the ball can still take.
             // Noble Atom: the bond can't break, so the ring becomes a tight gold edge instead.
@@ -1875,6 +1898,7 @@ public class PendulumController : MonoBehaviour
         t.muzzle = NewSprite("Muzzle", t.barrel, ProcSprites.Glow, Color.clear, 15, 0.4f);
         t.muzzle.transform.localPosition = new Vector3(0.3f, 0f, 0f);
         t.hub = NewSprite("Hub", t.mount, ProcSprites.Ball, turretColor, 15, 0.13f);
+        Skin3D.Add(t.hub);
 
         Vector2 out1 = b.pos - PivotPosition;
         t.aim = out1.sqrMagnitude > 1e-4f ? Mathf.Atan2(out1.y, out1.x) * Mathf.Rad2Deg : 0f;

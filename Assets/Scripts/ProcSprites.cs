@@ -718,7 +718,7 @@ public static class ProcSprites
 
     /// <summary>Lumpy cratered asteroid (3 variants). Surface is at roughly 0.42 world units from the center.</summary>
     /// <summary>A dust grain's lumpy outline: its radius at angle 'th' (shared by its sprite and its outline).</summary>
-    static float AsteroidEdge(int variant, float th)
+    public static float AsteroidEdge(int variant, float th)
     {
         float p1 = 1.3f + variant * 2.1f, p2 = 0.4f + variant * 1.7f, p3 = 2.2f + variant * 0.9f;
         return 0.84f + 0.06f * Mathf.Sin(3f * th + p1) + 0.04f * Mathf.Sin(5f * th + p2) + 0.025f * Mathf.Sin(9f * th + p3);

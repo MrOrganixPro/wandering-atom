@@ -23,15 +23,18 @@ public partial class GameManager : MonoBehaviour
             new GameObject("GameManager").AddComponent<GameManager>();
     }
 
-    /// <summary>Half width/height of the visible area in world units.</summary>
+    /// <summary>
+    /// Half width/height of the visible play plane in world units, round ViewCenter. While the
+    /// camera leans the view is a little lopsided; this covers its farthest edge on each axis.
+    /// </summary>
     public static Vector2 HalfExtents
     {
         get
         {
             Camera c = Camera.main;
             if (c == null) return new Vector2(9.8f, 5.5f);
-            float h = c.orthographicSize;
-            return new Vector2(h * c.aspect, h);
+            if (c.orthographic) return new Vector2(c.orthographicSize * c.aspect, c.orthographicSize);
+            return View25D.PlaneHalfExtents(ViewCenter);
         }
     }
 
@@ -251,7 +254,6 @@ public partial class GameManager : MonoBehaviour
     public float cameraLookAhead = 0.35f;
     public Color backgroundCenter = new Color(0.10f, 0.12f, 0.22f);
     public Color backgroundEdge = new Color(0.02f, 0.02f, 0.05f);
-    public int dustCount = 50;
 
     public State CurrentState => state;
     /// <summary>Set by GameUI while a full-screen overlay (the Index) is open: menu keys are ignored.</summary>
@@ -525,10 +527,6 @@ public partial class GameManager : MonoBehaviour
     float camZ = -10f;
     Vector2 viewCenter, viewVel;
 
-    Transform background;
-    SpriteRenderer grid;
-    Transform[] dust;
-    Vector2[] dustVel;
 
 
     void Awake()
@@ -560,15 +558,7 @@ public partial class GameManager : MonoBehaviour
 
         cam = Camera.main;
         viewCenter = pendulum.PivotPosition;
-        if (cam != null)
-        {
-            cam.orthographic = true;
-            cam.orthographicSize = cameraSize;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = backgroundEdge;
-            camZ = cam.transform.position.z;
-            cam.transform.position = new Vector3(viewCenter.x, viewCenter.y, camZ);
-        }
+        SetupView();   // the 2.5D camera, lights and post-processing (GameManager.View25D.cs)
 
         BuildBackground();
         Sfx.Init(gameObject);
@@ -2074,82 +2064,4 @@ public partial class GameManager : MonoBehaviour
     }
 
 
-    void UpdateCamera(float udt)
-    {
-        if (pendulum != null && udt > 0f)
-        {
-            Vector2 target = pendulum.PivotPosition + pendulum.PivotVelocity * cameraLookAhead;
-            viewCenter = Vector2.SmoothDamp(viewCenter, target, ref viewVel, cameraSmoothTime, Mathf.Infinity, udt);
-        }
-        if (cam == null) return;
-        shake = Mathf.MoveTowards(shake, 0f, udt * 2.5f);
-        Vector2 off = shake > 0f ? Random.insideUnitCircle * shake * 0.35f : Vector2.zero;
-        cam.transform.position = new Vector3(viewCenter.x + off.x, viewCenter.y + off.y, camZ);
-    }
-
-    // ----------------------------------------------------------- background
-
-    void BuildBackground()
-    {
-        var bg = new GameObject("Background");
-        var sr = bg.AddComponent<SpriteRenderer>();
-        sr.sprite = ProcSprites.Background(backgroundCenter, backgroundEdge);
-        sr.sortingOrder = -100;
-        background = bg.transform;
-
-        var g = new GameObject("Grid");
-        grid = g.AddComponent<SpriteRenderer>();
-        grid.sprite = ProcSprites.GridTile;
-        grid.drawMode = SpriteDrawMode.Tiled;
-        grid.color = new Color(0.55f, 0.75f, 1f, 0.06f);
-        grid.sortingOrder = -90;
-
-        var dustRoot = new GameObject("Dust").transform;
-        dust = new Transform[dustCount];
-        dustVel = new Vector2[dustCount];
-        Vector2 half = HalfExtents;
-        for (int i = 0; i < dustCount; i++)
-        {
-            var d = new GameObject("d");
-            d.transform.SetParent(dustRoot, false);
-            d.transform.position = viewCenter + new Vector2(Random.Range(-half.x, half.x), Random.Range(-half.y, half.y));
-            d.transform.localScale = Vector3.one * Random.Range(0.08f, 0.25f);
-            var dsr = d.AddComponent<SpriteRenderer>();
-            dsr.sprite = ProcSprites.Glow;
-            dsr.color = new Color(0.7f, 0.85f, 1f, Random.Range(0.08f, 0.25f));
-            dsr.sortingOrder = -80;
-            dust[i] = d.transform;
-            dustVel[i] = Random.insideUnitCircle * 0.15f;
-        }
-    }
-
-    void UpdateBackground(float udt)
-    {
-        Vector2 half = HalfExtents;
-        Vector2 vc = viewCenter;
-
-        // Gradient stays fixed to the screen; the grid stays fixed to the world (shows movement).
-        if (background != null)
-        {
-            background.position = new Vector3(vc.x, vc.y, 0f);
-            background.localScale = new Vector3(half.x * 2f + 4f, half.y * 2f + 4f, 1f);
-        }
-        if (grid != null)
-        {
-            grid.transform.position = new Vector3(Mathf.Round(vc.x), Mathf.Round(vc.y), 0f);
-            grid.size = new Vector2(Mathf.Ceil(half.x) * 2f + 4f, Mathf.Ceil(half.y) * 2f + 4f);
-        }
-        if (dust == null) return;
-
-        // Dust lives in the world and wraps around the view.
-        float wx = half.x + 0.5f, wy = half.y + 0.5f;
-        for (int i = 0; i < dust.Length; i++)
-        {
-            Vector2 p = (Vector2)dust[i].position + dustVel[i] * udt;
-            Vector2 r = p - vc;
-            if (r.x > wx) p.x -= wx * 2f; else if (r.x < -wx) p.x += wx * 2f;
-            if (r.y > wy) p.y -= wy * 2f; else if (r.y < -wy) p.y += wy * 2f;
-            dust[i].position = p;
-        }
-    }
 }

@@ -3,8 +3,8 @@ using UnityEngine;
 using UnityEngine.UIElements;
 
 /// <summary>
-/// The title screen, a "living atom": a big atom on the left (a breathing nucleus, three tilted
-/// orbits with electrons racing round them, trails and a little fake depth), and on the right the
+/// The title screen, a "living atom": a big 3D atom on the left (TitleAtom3D: a breathing nucleus, three tilted
+/// orbits with electrons racing round them and trails, rendered into the box), and on the right the
 /// logo, the best level and the menu. The logo's letters drift in from all over and settle, and
 /// the O in ATOM is an atom of its own, an electron circling it. Each time the title comes up it
 /// plays in: the atom swells in, the letters gather, the buttons slide in one after another.
@@ -12,12 +12,9 @@ using UnityEngine.UIElements;
 public partial class GameUI
 {
     const float TitleAtomSize = 560f;            // the big atom's box (px)
-    const float TitleOrbitA = 262f, TitleOrbitB = 92f;   // its orbits' half axes (px)
-    const int TitleTrail = 6;                    // dots behind each of its electrons
 
-    VisualElement titleAtom, titleAtomGlow, titleNucleus, titleOElectron, titleORing;
-    readonly VisualElement[] titleElectrons = new VisualElement[3];
-    readonly VisualElement[][] titleTrails = new VisualElement[3][];
+    VisualElement titleAtom, titleAtomGlow, titleOElectron, titleORing;
+    TitleAtom3D titleAtom3D;                     // the atom itself, rendered in 3D into the box
     Label titleBest;
     VisualElement titleBestRow, titleLangs;
 
@@ -162,22 +159,15 @@ public partial class GameUI
         titleAtom.style.marginLeft = titleAtom.style.marginTop = -TitleAtomSize * 0.5f;
 
         titleAtomGlow = AtomLayer(ProcSprites.Glow, 430f, 430f, WithAlpha(Pickup.OrbColor, 0.22f));
-        for (int o = 0; o < 3; o++)
-        {
-            var ring = AtomLayer(ProcSprites.Ring, TitleOrbitA * 2f, TitleOrbitB * 2f, new Color(0.75f, 0.9f, 1f, 0.16f));
-            ring.style.rotate = new Rotate(-o * 60f);   // tilted like QuantaOrbit (screen angles run clockwise)
-        }
-        titleNucleus = AtomLayer(ProcSprites.Nucleus, 118f, 118f, new Color(1f, 0.86f, 0.72f));
-        for (int o = 0; o < 3; o++)
-        {
-            titleTrails[o] = new VisualElement[TitleTrail];
-            for (int j = TitleTrail - 1; j >= 0; j--)
-            {
-                float size = 22f * (1f - 0.13f * (j + 1));
-                titleTrails[o][j] = AtomLayer(ProcSprites.Ball, size, size, WithAlpha(Pickup.OrbColor, 0.5f));
-            }
-            titleElectrons[o] = AtomLayer(ProcSprites.Electron, 28f, 28f, Pickup.OrbColor);
-        }
+        // The atom: a 3D nucleus, tilted orbits and electrons, rendered by its own camera into this box.
+        if (titleAtom3D == null) titleAtom3D = TitleAtom3D.Create(1024);
+        var view = new VisualElement();
+        view.pickingMode = PickingMode.Ignore;
+        view.style.position = Position.Absolute;
+        view.style.left = view.style.top = 0f;
+        view.style.width = view.style.height = TitleAtomSize;
+        view.style.backgroundImage = Background.FromRenderTexture(titleAtom3D.Texture);
+        titleAtom.Add(view);
     }
 
     /// <summary>A w x h image centered in the big atom's box.</summary>
@@ -222,11 +212,17 @@ public partial class GameUI
                                                        color = WithAlpha(Pickup.OrbColor, w == 0 ? 0.35f : 0.6f) };
                 if (orbitedO)
                 {
-                    // A faint tilted orbit round the O, and its electron: cyan, glowing.
-                    titleORing = Icon(holder, ProcSprites.Ring, 10f, WithAlpha(Pickup.OrbColor, 0.35f));
+                    // The O is no glyph but a thin orbital, slowly warping, with its electron riding
+                    // it. The (invisible) letter stays only to keep the word's spacing.
+                    l.style.color = Color.clear;
+                    l.style.textShadow = new TextShadow { color = Color.clear };
+                    titleORing = Box(holder);
                     titleORing.pickingMode = PickingMode.Ignore;
                     titleORing.style.position = Position.Absolute;
-                    titleORing.style.rotate = new Rotate(25f);
+                    titleORing.style.left = titleORing.style.top = 0f;
+                    titleORing.style.right = 4f;   // the letter's margin
+                    titleORing.style.bottom = 0f;
+                    titleORing.generateVisualContent += DrawTitleO;
                     var glow = Icon(holder, ProcSprites.Glow, 34f, WithAlpha(Pickup.OrbColor, 0.8f));
                     glow.pickingMode = PickingMode.Ignore;
                     glow.style.position = Position.Absolute;
@@ -252,6 +248,47 @@ public partial class GameUI
         }
     }
 
+    // The O of ATOM, drawn as an orbital: an ellipse the size of the letter that slowly
+    // stretches and leans.
+    const int TitleOSegments = 72;
+    float titleOWarp;   // the warp's clock (unscaled seconds)
+
+    /// <summary>The point at angle th on the O's orbital, warped as at time t, in r's space.</summary>
+    static Vector2 TitleOPoint(Rect r, float th, float t)
+    {
+        // Always a clean ellipse: only its width, height and tilt drift, slowly and out of step,
+        // so it stretches and leans like a wobbling orbital without ever losing its oval shape.
+        float rx = r.width * 0.40f * (1f + 0.07f * Mathf.Sin(t * 1.1f));
+        float ry = r.height * 0.33f * (1f + 0.06f * Mathf.Sin(t * 0.8f + 2f));
+        float tilt = 7f * Mathf.Deg2Rad * Mathf.Sin(t * 0.6f + 0.5f);
+        Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.55f);
+        Vector2 e = new Vector2(Mathf.Cos(th) * rx, -Mathf.Sin(th) * ry);
+        float cs = Mathf.Cos(tilt), sn = Mathf.Sin(tilt);
+        return c + new Vector2(e.x * cs - e.y * sn, e.x * sn + e.y * cs);
+    }
+
+    void DrawTitleO(MeshGenerationContext mgc)
+    {
+        Rect r = titleORing.contentRect;
+        if (float.IsNaN(r.width) || r.width <= 1f) return;
+        var p = mgc.painter2D;
+        p.lineJoin = LineJoin.Round;
+        // A soft glow under a thin bright line.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            p.strokeColor = pass == 0 ? WithAlpha(Pickup.OrbColor, 0.18f) : Color.Lerp(Pickup.OrbColor, Color.white, 0.25f);
+            p.lineWidth = pass == 0 ? 9f : 3f;
+            p.BeginPath();
+            for (int i = 0; i < TitleOSegments; i++)
+            {
+                Vector2 q = TitleOPoint(r, i * Mathf.PI * 2f / TitleOSegments, titleOWarp);
+                if (i == 0) p.MoveTo(q); else p.LineTo(q);
+            }
+            p.ClosePath();
+            p.Stroke();
+        }
+    }
+
     // ------------------------------------------------------------- every frame
 
     void UpdateTitle()
@@ -273,21 +310,13 @@ public partial class GameUI
         titleAtom.style.scale = new Scale(new Vector3(scale, scale, 1f));
         titleAtom.style.translate = new Translate(-0.75f * W * push, bob);   // pushed off the left
         float breathe = 1f + 0.035f * Mathf.Sin(ut * 2.1f) + 0.02f * Mathf.Sin(ut * 3.7f);
-        titleNucleus.style.scale = new Scale(new Vector3(breathe, breathe, 1f));
         titleAtomGlow.style.opacity = 0.8f + 0.2f * Mathf.Sin(ut * 1.3f);
         titleSpin += dt;
-        for (int o = 0; o < 3; o++)
+        if (titleAtom3D != null)
         {
-            float speed = 1.15f + 0.2f * o;
-            float th = titleSpin * speed + o * 2.1f;
-            PlaceOnTitleOrbit(titleElectrons[o], o, th, 28f, true);
-            for (int j = 0; j < TitleTrail; j++)
-            {
-                var d = titleTrails[o][j];
-                float size = 22f * (1f - 0.13f * (j + 1));
-                PlaceOnTitleOrbit(d, o, th - 0.09f * (j + 1), size, false);
-                d.style.opacity = d.style.opacity.value * 0.5f * (1f - (j + 1) / (TitleTrail + 1f));
-            }
+            titleAtom3D.Breathe = breathe;
+            titleAtom3D.Spin = titleSpin;
+            titleAtom3D.Ping();   // keeps its camera rendering while the title shows
         }
 
         // The logo: letters drift in from all over and settle, then bob gently, out of step.
@@ -302,33 +331,21 @@ public partial class GameUI
             L.root.style.rotate = new Rotate(L.spin * (1f - e));
             L.root.style.opacity = Mathf.Clamp01(k * 2.5f) * (L.big && titlePushAge >= 0f ? 0f : 1f);
         }
-        // The O's electron: round it on a tilted ellipse, dimmer and smaller when "behind" it.
+        // The O: its orbital warps, and its electron rides round it.
         if (titleOElectron != null)
         {
-            var oBox = titleOElectron.parent;
-            float w = oBox.resolvedStyle.width, h = oBox.resolvedStyle.height;
-            if (!float.IsNaN(w) && !float.IsNaN(h) && w > 1f)
+            titleOWarp = ut;
+            titleORing.MarkDirtyRepaint();
+            Rect r = titleORing.contentRect;
+            if (!float.IsNaN(r.width) && r.width > 1f)
             {
-                // The orbit: an ellipse round the O, tilted 25 degrees (screen angles run clockwise,
-                // so the electron's path uses -25).
-                float ra = w * 0.66f, rb = h * 0.2f, cy = h * 0.55f;
-                titleORing.style.width = ra * 2f;
-                titleORing.style.height = rb * 2f;
-                titleORing.style.left = w * 0.5f - ra;
-                titleORing.style.top = cy - rb;
-                float a = ut * 3.2f, tilt = -25f * Mathf.Deg2Rad;
-                Vector2 p = new Vector2(Mathf.Cos(a) * ra, Mathf.Sin(a) * rb);
-                p = new Vector2(p.x * Mathf.Cos(tilt) - p.y * Mathf.Sin(tilt), p.x * Mathf.Sin(tilt) + p.y * Mathf.Cos(tilt));
-                float front = 0.5f + 0.5f * Mathf.Sin(a);
-                float sc = 0.7f + 0.3f * front;
-                titleOElectron.style.scale = new Scale(new Vector3(sc, sc, 1f));
-                titleOElectron.style.left = w * 0.5f + p.x - 17f;
-                titleOElectron.style.top = cy + p.y - 17f;
+                Vector2 p = TitleOPoint(r, ut * 2.6f, ut);
+                titleOElectron.style.left = r.x + p.x - 17f;
+                titleOElectron.style.top = r.y + p.y - 17f;
+                float pulse = 1f + 0.08f * Mathf.Sin(ut * 5f);
+                titleOElectron.style.scale = new Scale(new Vector3(pulse, pulse, 1f));
                 float show = Mathf.Clamp01((t - 1.2f) / 0.4f);
-                titleOElectron.style.opacity = show * (0.4f + 0.6f * front);
-                bool handedOver = titlePushAge >= 0f;   // ATOM has flown off to the selection screen
-                titleORing.style.opacity = handedOver ? 0f : show;
-                if (handedOver) titleOElectron.style.opacity = 0f;
+                titleOElectron.style.opacity = titlePushAge >= 0f ? 0f : show;   // gone once ATOM flies off
             }
         }
 
@@ -347,16 +364,5 @@ public partial class GameUI
             titleButtons[i].root.style.translate = new Translate(48f * (1f - e) + 0.6f * W * away, 0f);
         }
     }
-
-    /// <summary>Puts one of the big atom's electrons (or trail dots) on orbit o at angle th, with depth.</summary>
-    static void PlaceOnTitleOrbit(VisualElement e, int o, float th, float size, bool head)
-    {
-        Vector2 p = QuantaOrbit.Point(o, th, TitleOrbitA, TitleOrbitB);
-        float depth = Mathf.Sin(th);   // the far half of the orbit, "behind" the nucleus
-        float s = size * (0.85f + 0.15f * -depth);
-        e.style.width = e.style.height = s;
-        e.style.left = TitleAtomSize * 0.5f + p.x - s * 0.5f;
-        e.style.top = TitleAtomSize * 0.5f - p.y - s * 0.5f;
-        e.style.opacity = head ? 0.65f + 0.35f * -depth : 0.55f + 0.45f * -depth;
-    }
 }
+

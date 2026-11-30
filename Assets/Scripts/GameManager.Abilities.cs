@@ -113,7 +113,7 @@ public partial class GameManager
         if (pointer != null && cam != null)
         {
             Vector2 sp = pointer.position.ReadValue();
-            Vector2 w = cam.ScreenToWorldPoint(new Vector3(sp.x, sp.y, -camZ));
+            Vector2 w = View25D.ScreenToPlane(sp);
             Vector2 d = w - origin;
             if (d.sqrMagnitude > 0.04f) aimDir = d.normalized;
             aimDistance = Mathf.Min(d.magnitude, AlkaliThrowRange);

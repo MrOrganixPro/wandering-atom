@@ -22,6 +22,7 @@ public class Debris : MonoBehaviour
         d.spin = Random.Range(-360f, 360f);
         d.glow = Make(go.transform, ProcSprites.Glow, new Color(color.r, color.g, color.b, 0.5f), 9, size * 2.6f);
         d.body = Make(go.transform, sprite, color, 10, size);
+        Skin3D.Add(d.body);   // 3D if its sprite has a 3D version
     }
 
     static SpriteRenderer Make(Transform parent, Sprite sprite, Color c, int order, float scale)

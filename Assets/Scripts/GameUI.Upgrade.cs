@@ -784,7 +784,7 @@ public partial class GameUI
         pos = upgradeScreen.WorldToLocal(panelPos);
         float h = root.layout.height;
         if (float.IsNaN(h) || h <= 0f) h = 720f;
-        radiusPx = pc.NucleusRadius * h / (2f * cam.orthographicSize);
+        radiusPx = pc.NucleusRadius * h / (2f * GameManager.HalfExtents.y);   // the play plane is 2 x HalfExtents.y tall
         return true;
     }
 

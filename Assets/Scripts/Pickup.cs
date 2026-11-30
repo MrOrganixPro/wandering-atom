@@ -92,7 +92,9 @@ public class Pickup : MonoBehaviour
         bodyScale *= radius;
 
         glow = Make("Glow", ProcSprites.Glow, new Color(color.r, color.g, color.b, 0.45f), 15, radius * 5.5f);
-        body = Make("Body", sprite, color, 16, bodyScale).transform;
+        var bodySR = Make("Body", sprite, color, 16, bodyScale);
+        Skin3D.Add(bodySR);   // its 3D version (a neutrino has none: it stays a ghostly glow)
+        body = bodySR.transform;
         if (kind == PickupKind.Coin)
         {
             // One comet per orbit: a white-hot head with a glowing tail that follows the curve.

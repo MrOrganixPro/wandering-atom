@@ -77,7 +77,9 @@ public class Hazard : MonoBehaviour
         spin = Random.Range(-12f, 12f);
         Color tint = RockColor * Random.Range(0.85f, 1.1f);
         tint.a = 1f;
-        body = Make("Rock", ProcSprites.Asteroid(Random.Range(0, 3)), tint, 14, r / 0.42f).transform;
+        var rock = Make("Rock", ProcSprites.Asteroid(Random.Range(0, 3)), tint, 14, r / 0.42f);
+        Skin3D.Add(rock);   // a lumpy 3D rock, its craters from the sprite
+        body = rock.transform;
         body.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
     }
 
