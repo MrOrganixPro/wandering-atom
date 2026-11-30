@@ -58,7 +58,7 @@ public partial class GameManager
         coreLight.type = LightType.Point;
         coreLight.color = new Color(1f, 0.85f, 0.65f);
         coreLight.range = 4.5f;
-        coreLight.intensity = 2.5f;
+        coreLight.intensity = 1.5f;   // lights its electrons warmly without blowing the nucleus out to white
         coreLight.shadows = LightShadows.None;
 
         // Post: bloom makes the emissive bodies and glows shine; a soft vignette frames the depth.

@@ -49,7 +49,12 @@ public class TitleAtom3D : MonoBehaviour
         var cgo = new GameObject("TitleAtomCamera");
         cgo.transform.SetParent(transform, false);
         cam = cgo.AddComponent<Camera>();
-        cam.fieldOfView = 30f;
+        // Orthographic: in perspective the near half of each tilted orbit drew ~30% bigger than its
+        // far half, so the orbits bulged toward the viewer and their middle slid off the nucleus.
+        // Flat, every orbit is a true ellipse centered on the nucleus (OrbitA x OrbitB, as drawn
+        // before); the lighting and the electrons passing behind the nucleus still give it depth.
+        cam.orthographic = true;
+        cam.orthographicSize = BoxWorld * 0.5f;
         float dist = BoxWorld * 0.5f / Mathf.Tan(15f * Mathf.Deg2Rad);
         cgo.transform.localPosition = new Vector3(0f, 0f, -dist);
         cam.nearClipPlane = 0.5f;
@@ -78,18 +83,30 @@ public class TitleAtom3D : MonoBehaviour
         Color neutron = pc != null ? pc.neutronColor : new Color(0.62f, 0.6f, 0.58f);
         nucleus = new GameObject("Nucleus").transform;
         nucleus.SetParent(transform, false);
+        // Its middle three sit evenly round the center, and the whole ball is centered on its own
+        // middle: it turns in place, right at the orbits' center, instead of wobbling about it.
         const int Outer = 18;
-        for (int i = 0; i < Outer + 3; i++)
+        var spots = new Vector3[Outer + 3];
+        Vector3 mid = Vector3.zero;
+        for (int i = 0; i < spots.Length; i++)
         {
-            Vector3 p;
             if (i < Outer)
             {
                 float y = 1f - 2f * (i + 0.5f) / Outer, r = Mathf.Sqrt(1f - y * y), a = i * 2.39996f;
-                p = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r) * 0.36f;
+                spots[i] = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r) * 0.36f;
             }
-            else p = Random.insideUnitSphere * 0.12f;
+            else
+            {
+                float a = (i - Outer) * Mathf.PI * 2f / 3f;
+                spots[i] = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.12f;
+            }
+            mid += spots[i];
+        }
+        mid /= spots.Length;
+        for (int i = 0; i < spots.Length; i++)
+        {
             Color c = PendulumController.IsProton(i) ? proton : neutron;
-            Part("Nucleon", nucleus, ball.mesh, lit, p, 0.48f, c, 0.25f);
+            Part("Nucleon", nucleus, ball.mesh, lit, spots[i] - mid, 0.48f, c, 0.25f);
         }
 
         // Three tilted orbits (thin rings) and an electron on each.

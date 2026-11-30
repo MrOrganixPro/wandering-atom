@@ -23,6 +23,8 @@ public partial class GameManager
     public float latticeNear = 9f;
     public int foamPairs = 40;
     public int nearMoteCount = 12;
+    [Tooltip("How strongly the lattice, the quantum foam and the near motes show (1 = full; the gradient behind them is unaffected).")]
+    [Range(0f, 1f)] public float backgroundOpacity = 0.55f;
 
     static readonly Color LatticeCore = new Color(1f, 0.78f, 0.58f);
     static readonly Color LatticeCloud = new Color(0.42f, 0.62f, 1f);
@@ -71,7 +73,7 @@ public partial class GameManager
         motes = new Speck[Mathf.Max(0, nearMoteCount)];
         for (int i = 0; i < motes.Length; i++)
         {
-            var sr = BgSprite(mroot, "Mote", ProcSprites.Glow, new Color(0.75f, 0.88f, 1f, Random.Range(0.04f, 0.09f)), 60);
+            var sr = BgSprite(mroot, "Mote", ProcSprites.Glow, new Color(0.75f, 0.88f, 1f, Random.Range(0.04f, 0.09f) * backgroundOpacity), 60);
             sr.transform.localScale = Vector3.one * Random.Range(0.35f, 0.8f);
             float z = Random.Range(-9f, -3f);
             Vector2 half = LayerHalf(z);
@@ -210,18 +212,18 @@ public partial class GameManager
                     L.core[n].transform.position = p + jig;
                     L.cloud[n].transform.position = p + jig * 0.6f;
                     float breathe = 0.85f + 0.15f * Mathf.Sin(t * 0.9f + ph);
-                    L.cloud[n].color = WithA(LatticeCloud, 0.085f * L.fade * breathe);
-                    L.core[n].color = WithA(LatticeCore, 0.55f * L.fade);
+                    L.cloud[n].color = WithA(LatticeCloud, 0.085f * L.fade * breathe * backgroundOpacity);
+                    L.core[n].color = WithA(LatticeCore, 0.55f * L.fade * backgroundOpacity);
 
                     // Bonds to the neighbors on the right and above.
                     var bx = L.bondX[n].transform;
                     bx.position = p + new Vector3(s * 0.5f, 0f, 0f);
                     bx.localScale = new Vector3(s - 1.2f, bondW, 1f);
-                    L.bondX[n].color = WithA(LatticeBond, 0.07f * L.fade);
+                    L.bondX[n].color = WithA(LatticeBond, 0.07f * L.fade * backgroundOpacity);
                     var by = L.bondY[n].transform;
                     by.position = p + new Vector3(0f, s * 0.5f, 0f);
                     by.localScale = new Vector3(bondW, s - 1.2f, 1f);
-                    L.bondY[n].color = WithA(LatticeBond, 0.07f * L.fade);
+                    L.bondY[n].color = WithA(LatticeBond, 0.07f * L.fade * backgroundOpacity);
                 }
         }
     }
@@ -244,7 +246,7 @@ public partial class GameManager
                 // Out and back: they part quickly, slow, and fall back together.
                 float sep = Mathf.Pow(Mathf.Sin(Mathf.PI * k), 0.7f) * f.reach;
                 Vector3 off = (Vector3)(f.dir * sep * 0.5f);
-                float a = Mathf.Clamp01(k / 0.12f) * 0.75f;
+                float a = Mathf.Clamp01(k / 0.12f) * 0.75f * backgroundOpacity;
                 f.a.transform.position = f.at + off;
                 f.b.transform.position = f.at - off;
                 f.a.transform.localScale = f.b.transform.localScale = Vector3.one * f.size;
@@ -265,7 +267,7 @@ public partial class GameManager
                 f.a.color = f.b.color = f.link.color = Color.clear;
                 f.flash.transform.position = f.at;
                 f.flash.transform.localScale = Vector3.one * f.size * Mathf.Lerp(1.5f, 4f, q);
-                f.flash.color = new Color(1f, 0.97f, 0.92f, 0.6f * (1f - q) * (1f - q));
+                f.flash.color = new Color(1f, 0.97f, 0.92f, 0.6f * (1f - q) * (1f - q) * backgroundOpacity);
                 if (q >= 1f)
                 {
                     f.flash.color = Color.clear;

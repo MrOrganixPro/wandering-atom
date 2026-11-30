@@ -13,7 +13,9 @@ public partial class GameUI
 {
     const float TitleAtomSize = 560f;            // the big atom's box (px)
 
-    VisualElement titleAtom, titleAtomGlow, titleOElectron, titleORing;
+    VisualElement titleAtom, titleAtomGlow, titleOElectron;
+    Label titleO;                                // the O of ATOM (its electron orbits it)
+    readonly VisualElement[] titleOTrail = new VisualElement[TitleOTrailDots];
     TitleAtom3D titleAtom3D;                     // the atom itself, rendered in 3D into the box
     Label titleBest;
     VisualElement titleBestRow, titleLangs;
@@ -189,7 +191,8 @@ public partial class GameUI
         // WANDERING small above, ATOM big below; every letter on its own (they drift in), and the
         // O of ATOM an atom: the letter with an electron circling it.
         string[] words = { "WANDERING", "ATOM" };   // the game's name: the same in every language
-        titleOElectron = titleORing = null;
+        titleOElectron = null;
+        titleO = null;
         var rng = new System.Random(5);
         int index = 0;
         for (int w = 0; w < words.Length; w++)
@@ -212,25 +215,28 @@ public partial class GameUI
                                                        color = WithAlpha(Pickup.OrbColor, w == 0 ? 0.35f : 0.6f) };
                 if (orbitedO)
                 {
-                    // The O is no glyph but a thin orbital, slowly warping, with its electron riding
-                    // it. The (invisible) letter stays only to keep the word's spacing.
-                    l.style.color = Color.clear;
-                    l.style.textShadow = new TextShadow { color = Color.clear };
-                    titleORing = Box(holder);
-                    titleORing.pickingMode = PickingMode.Ignore;
-                    titleORing.style.position = Position.Absolute;
-                    titleORing.style.left = titleORing.style.top = 0f;
-                    titleORing.style.right = 4f;   // the letter's margin
-                    titleORing.style.bottom = 0f;
-                    titleORing.generateVisualContent += DrawTitleO;
-                    var glow = Icon(holder, ProcSprites.Glow, 34f, WithAlpha(Pickup.OrbColor, 0.8f));
+                    // The O is a solid letter like the rest; an electron circles it on a tilted orbit,
+                    // passing in front of it and behind it (see UpdateTitleO), with a fading trail.
+                    titleO = l;
+                    Color spark = Color.Lerp(Pickup.OrbColor, Color.white, 0.55f);
+                    for (int i = 0; i < TitleOTrailDots; i++)
+                    {
+                        var dot = Icon(holder, ProcSprites.Ball, 1f, spark);
+                        dot.pickingMode = PickingMode.Ignore;
+                        dot.style.position = Position.Absolute;
+                        titleOTrail[i] = dot;
+                    }
+                    titleOElectron = Box(holder);   // a glow with a shaded ball in it
+                    titleOElectron.pickingMode = PickingMode.Ignore;
+                    titleOElectron.style.position = Position.Absolute;
+                    titleOElectron.style.width = titleOElectron.style.height = TitleOGlow;
+                    var glow = Icon(titleOElectron, ProcSprites.Glow, TitleOGlow, WithAlpha(Pickup.OrbColor, 1f));
                     glow.pickingMode = PickingMode.Ignore;
                     glow.style.position = Position.Absolute;
-                    titleOElectron = glow;
-                    var core = Icon(glow, ProcSprites.Ball, 12f, Color.Lerp(Pickup.OrbColor, Color.white, 0.6f));
-                    core.pickingMode = PickingMode.Ignore;
-                    core.style.position = Position.Absolute;
-                    core.style.left = core.style.top = 11f;
+                    var ball = Icon(titleOElectron, ProcSprites.Ball, TitleOBall, Color.Lerp(Pickup.OrbColor, Color.white, 0.2f));   // a shaded cyan sphere, like the letters
+                    ball.pickingMode = PickingMode.Ignore;
+                    ball.style.position = Position.Absolute;
+                    ball.style.left = ball.style.top = (TitleOGlow - TitleOBall) * 0.5f;
                 }
                 float a = (float)(rng.NextDouble() * Mathf.PI * 2.0);
                 float dist = 60f + 70f * (float)rng.NextDouble();
@@ -248,44 +254,54 @@ public partial class GameUI
         }
     }
 
-    // The O of ATOM, drawn as an orbital: an ellipse the size of the letter that slowly
-    // stretches and leans.
-    const int TitleOSegments = 72;
-    float titleOWarp;   // the warp's clock (unscaled seconds)
+    // The O's electron: a tilted orbit round the letter (wider than it, flattened, leaning),
+    // in front of the letter on its lower half and behind it on its upper half.
+    const int TitleOTrailDots = 7;
+    const float TitleOBall = 20f, TitleOGlow = 56f;   // the electron, and the glow round it (px)
+    const float TitleOSpin = 2.2f;                    // radians a second
+    const float TitleOLean = -18f;                    // the orbit's lean (degrees)
 
-    /// <summary>The point at angle th on the O's orbital, warped as at time t, in r's space.</summary>
-    static Vector2 TitleOPoint(Rect r, float th, float t)
+    /// <summary>Where the electron is at angle th, round center c of a w x h letter, and how near (-1 back .. 1 front).</summary>
+    static Vector2 TitleOOrbit(Vector2 c, float w, float h, float th, out float near)
     {
-        // Always a clean ellipse: only its width, height and tilt drift, slowly and out of step,
-        // so it stretches and leans like a wobbling orbital without ever losing its oval shape.
-        float rx = r.width * 0.40f * (1f + 0.07f * Mathf.Sin(t * 1.1f));
-        float ry = r.height * 0.33f * (1f + 0.06f * Mathf.Sin(t * 0.8f + 2f));
-        float tilt = 7f * Mathf.Deg2Rad * Mathf.Sin(t * 0.6f + 0.5f);
-        Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.55f);
-        Vector2 e = new Vector2(Mathf.Cos(th) * rx, -Mathf.Sin(th) * ry);
-        float cs = Mathf.Cos(tilt), sn = Mathf.Sin(tilt);
+        Vector2 e = new Vector2(Mathf.Cos(th) * w * 0.62f, Mathf.Sin(th) * h * 0.2f);
+        near = Mathf.Sin(th);   // the lower half of the orbit swings toward the viewer
+        float a = TitleOLean * Mathf.Deg2Rad, cs = Mathf.Cos(a), sn = Mathf.Sin(a);
         return c + new Vector2(e.x * cs - e.y * sn, e.x * sn + e.y * cs);
     }
 
-    void DrawTitleO(MeshGenerationContext mgc)
+    /// <summary>Places one orbiting piece: bigger and brighter in front of the O, smaller, dimmer and behind it at the back.</summary>
+    void PlaceOnTitleO(VisualElement e, Vector2 at, float near, float size, float alpha)
     {
-        Rect r = titleORing.contentRect;
+        float s = Mathf.Lerp(0.72f, 1.12f, near * 0.5f + 0.5f);
+        e.style.left = at.x - size * 0.5f;
+        e.style.top = at.y - size * 0.5f;
+        e.style.scale = new Scale(new Vector3(s, s, 1f));
+        e.style.opacity = alpha * Mathf.Lerp(0.5f, 1f, near * 0.5f + 0.5f);
+        // Re-stacked only when it crosses to the other side (each move costs a layout pass).
+        var holder = titleO.parent;
+        bool inFront = holder.IndexOf(e) > holder.IndexOf(titleO);
+        if (near >= 0f && !inFront) e.PlaceInFront(titleO);
+        else if (near < 0f && inFront) e.PlaceBehind(titleO);
+    }
+
+    void UpdateTitleO(float t, float ut)
+    {
+        if (titleOElectron == null || titleO == null) return;
+        Rect r = titleO.layout;
         if (float.IsNaN(r.width) || r.width <= 1f) return;
-        var p = mgc.painter2D;
-        p.lineJoin = LineJoin.Round;
-        // A soft glow under a thin bright line.
-        for (int pass = 0; pass < 2; pass++)
+        Vector2 c = new Vector2(r.x + r.width * 0.5f, r.y + r.height * 0.54f);   // the glyph's middle
+        float show = titlePushAge >= 0f ? 0f : Mathf.Clamp01((t - 1.2f) / 0.4f);   // gone once ATOM flies off
+        float th = ut * TitleOSpin;
+        Vector2 p = TitleOOrbit(c, r.width, r.height, th, out float near);
+        PlaceOnTitleO(titleOElectron, p, near, TitleOGlow, show);
+        for (int i = 0; i < TitleOTrailDots; i++)
         {
-            p.strokeColor = pass == 0 ? WithAlpha(Pickup.OrbColor, 0.18f) : Color.Lerp(Pickup.OrbColor, Color.white, 0.25f);
-            p.lineWidth = pass == 0 ? 9f : 3f;
-            p.BeginPath();
-            for (int i = 0; i < TitleOSegments; i++)
-            {
-                Vector2 q = TitleOPoint(r, i * Mathf.PI * 2f / TitleOSegments, titleOWarp);
-                if (i == 0) p.MoveTo(q); else p.LineTo(q);
-            }
-            p.ClosePath();
-            p.Stroke();
+            float k = (i + 1f) / (TitleOTrailDots + 1f);
+            Vector2 q = TitleOOrbit(c, r.width, r.height, th - (i + 1) * 0.11f, out float n);
+            float size = TitleOBall * 0.62f * (1f - 0.75f * k);
+            titleOTrail[i].style.width = titleOTrail[i].style.height = size;
+            PlaceOnTitleO(titleOTrail[i], q, n, size, show * 0.55f * (1f - k));
         }
     }
 
@@ -331,23 +347,8 @@ public partial class GameUI
             L.root.style.rotate = new Rotate(L.spin * (1f - e));
             L.root.style.opacity = Mathf.Clamp01(k * 2.5f) * (L.big && titlePushAge >= 0f ? 0f : 1f);
         }
-        // The O: its orbital warps, and its electron rides round it.
-        if (titleOElectron != null)
-        {
-            titleOWarp = ut;
-            titleORing.MarkDirtyRepaint();
-            Rect r = titleORing.contentRect;
-            if (!float.IsNaN(r.width) && r.width > 1f)
-            {
-                Vector2 p = TitleOPoint(r, ut * 2.6f, ut);
-                titleOElectron.style.left = r.x + p.x - 17f;
-                titleOElectron.style.top = r.y + p.y - 17f;
-                float pulse = 1f + 0.08f * Mathf.Sin(ut * 5f);
-                titleOElectron.style.scale = new Scale(new Vector3(pulse, pulse, 1f));
-                float show = Mathf.Clamp01((t - 1.2f) / 0.4f);
-                titleOElectron.style.opacity = titlePushAge >= 0f ? 0f : show;   // gone once ATOM flies off
-            }
-        }
+        // The O: its electron circles it, in front and behind.
+        UpdateTitleO(t, ut);
 
         // The best level fades in, then the buttons slide in one after another.
         titleBest.text = gm.BestLevel > 1 ? Loc.T("BEST  LEVEL  ", "EN YÜKSEK  SEVİYE  ") + gm.BestLevel : Loc.T("A NEW ATOM", "YENİ BİR ATOM");

@@ -417,7 +417,7 @@ public class Music : MonoBehaviour
 
     void OnAudioFilterRead(float[] data, int channels)
     {
-        if (!ready) return;
+        if (!ready || sineTable == null) return;   // (scripts recompiled mid-play wipe the static tables)
         int frames = data.Length / channels;
         float dt = 1f / sr;
         double inv = 1.0 / sr;

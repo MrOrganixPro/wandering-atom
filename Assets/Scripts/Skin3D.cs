@@ -129,9 +129,17 @@ public class Skin3D : MonoBehaviour
 
     // ------------------------------------------------------------------ materials
 
+    /// <summary>Play mode starts without a domain reload: drop materials left from the last session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay()
+    {
+        opaque = faded = null;
+        mpb = null;
+    }
+
     static void EnsureMaterials()
     {
-        if (opaque != null) return;
+        if (opaque != null && faded != null) return;
         opaque = MakeLit(false);
         faded = MakeLit(true);
     }

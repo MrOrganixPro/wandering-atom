@@ -23,13 +23,30 @@ public static class ProcMeshes
 
     static readonly Dictionary<string, Info> cache = new Dictionary<string, Info>();
 
+    /// <summary>
+    /// The editor enters Play mode without a domain reload (Project Settings > Editor), so statics
+    /// outlive a Play session while the meshes and textures they point to are unloaded when it
+    /// ends. Start every session with empty caches, or every body would fall back to its flat sprite.
+    /// </summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay()
+    {
+        cache.Clear();
+        twoTones.Clear();
+    }
+
     /// <summary>The 3D version of a ProcSprites sprite, or false if it stays a flat sprite (glows, rings, icons).</summary>
     public static bool TryGet(Sprite sprite, out Info info)
     {
         info = default;
         if (sprite == null) return false;
         string key = sprite.name;
-        if (cache.TryGetValue(key, out info)) return info.mesh != null;
+        if (cache.TryGetValue(key, out info))
+        {
+            // Still there? (A mesh or texture it had can have been unloaded since: then build it again.)
+            bool lost = ((object)info.mesh != null && info.mesh == null) || ((object)info.tex != null && info.tex == null);
+            if (!lost) return info.mesh != null;
+        }
         info = Make(key);
         if (info.mesh != null) info.mesh.name = "Mesh_" + key;
         cache[key] = info;

@@ -276,11 +276,7 @@ public class EnemyMover : MonoBehaviour
         if (spin != 0f) body.Rotate(0f, 0f, spin * dt);
         float pulseRate = type == EnemyType.Brute ? 5f : 20f;
         core.transform.localScale = Vector3.one * coreBase * (1f + 0.2f * Mathf.Sin(age * pulseRate));
-        if (radical != null)
-        {
-            float ra = age * 14f;
-            radical.transform.localPosition = new Vector3(Mathf.Cos(ra), Mathf.Sin(ra), 0f) * bodyScale * 0.7f;
-        }
+        UpdateRadical();
 
         damageFlash = Mathf.MoveTowards(damageFlash, 0f, dt * 4f);
         Color bc = Color.Lerp(color, Color.white, damageFlash);
@@ -456,16 +452,31 @@ public class EnemyMover : MonoBehaviour
         ParticleBursts.Burst(from, Color.Lerp(c, Color.white, 0.5f), 10, 3f, 0.2f, 0.35f);
     }
 
+    // A free radical's unpaired electron: its orbit (radians a second, and of the body's size).
+    const float RadicalSpin = 14f, RadicalOrbit = 0.7f;
+    float RadicalAngle => age * RadicalSpin;
+
+    /// <summary>The free radical's own electron, whirling round it (also while it leaves).</summary>
+    void UpdateRadical()
+    {
+        if (radical == null) return;
+        float ra = RadicalAngle;
+        radical.transform.localPosition = new Vector3(Mathf.Cos(ra), Mathf.Sin(ra), 0f) * bodyScale * RadicalOrbit;
+    }
+
     void UpdateCaptured(float dt)
     {
         Vector2 pos = transform.position;
-        float orbit = CaptureOrbit * transform.localScale.x;
+        // A free radical takes the electron into its own orbit, opposite its unpaired one: the two
+        // go round together as a pair. Others hold theirs on a wider, slower orbit.
+        bool pair = radical != null;
+        float orbit = (pair ? bodyScale * RadicalOrbit : CaptureOrbit) * transform.localScale.x;
         foreach (var c in captured)
         {
             c.age += dt;
             float k = Mathf.Clamp01(c.age / 0.22f);
             k = 1f - (1f - k) * (1f - k);
-            float a = age * 7f + c.phase;
+            float a = pair ? RadicalAngle + Mathf.PI + c.phase : age * 7f + c.phase;
             Vector2 slot = pos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * orbit;
             c.t.position = Vector2.Lerp(c.from, slot, k);
         }
@@ -556,6 +567,7 @@ public class EnemyMover : MonoBehaviour
         transform.localScale = Vector3.one * (1f - 0.55f * t);
         age += dt;
         UpdateCaptured(dt);
+        UpdateRadical();   // its own electron keeps whirling with the one it took
         if (body != null) body.Rotate(0f, 0f, 90f * dt);
         for (int i = 0; i < fadeRenderers.Length; i++)
         {

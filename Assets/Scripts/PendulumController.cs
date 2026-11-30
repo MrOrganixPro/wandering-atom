@@ -539,7 +539,7 @@ public class PendulumController : MonoBehaviour
         nucleusShown = Mathf.MoveTowards(nucleusShown, target, dt * rate);
         int n = Mathf.CeilToInt(nucleusShown - 0.001f);
         while (nucleons.Count < n)
-            Skin3D.Add(NucleonSprite(nucleons.Count), 0.6f);
+            Skin3D.Add(NucleonSprite(nucleons.Count), 0.3f);   // a soft glow: bloom on top of the core light washed it out
 
         float shown = Mathf.Max(1f, nucleusShown);
         float R = Mathf.Min(nucleusMaxRadius, nucleusBaseRadius + nucleusGrowth * Mathf.Sqrt(shown));
