@@ -23,7 +23,15 @@ static class Setup25D
         "Universal Render Pipeline/Unlit",
     };
 
-    static Setup25D() => EditorApplication.delayCall += () => Run(false);
+    // The check needs the asset database, so it runs once per editor session, not after every script reload.
+    const string CheckedKey = "Pendulum.Setup25D.Checked";
+
+    static Setup25D() => EditorApplication.delayCall += () =>
+    {
+        if (SessionState.GetBool(CheckedKey, false)) return;
+        Run(false);
+        SessionState.SetBool(CheckedKey, true);
+    };
 
     [MenuItem("Pendulum/Setup 2.5D Rendering")]
     static void RunFromMenu() => Run(true);

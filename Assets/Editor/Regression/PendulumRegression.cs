@@ -62,6 +62,7 @@ public static class PendulumRegression
 
         // Sounds: everything Sfx.Init builds (synthesized, designed, tuned recordings).
         var host = new GameObject("RegressionSfxHost") { hideFlags = HideFlags.HideAndDontSave };
+        ((Dictionary<string, AudioClip>)typeof(Sfx).GetField("clips", Any).GetValue(null)).Clear();   // built fresh, not reused
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Sfx.Init(host);
         times.Append("sfx_init_ms\t").Append(sw.Elapsed.TotalMilliseconds.ToString("0.0")).Append('\n');

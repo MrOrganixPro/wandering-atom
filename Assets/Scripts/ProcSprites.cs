@@ -27,25 +27,32 @@ public static class ProcSprites
             filterMode = FilterMode.Bilinear
         };
         var px = new Color[w * h];
-        for (int y = 0; y < h; y++)
-        {
-            float v = ((y + 0.5f) / h) * 2f - 1f;
-            for (int x = 0; x < w; x++)
-            {
-                float u = ((x + 0.5f) / w) * 2f - 1f;
-                px[y * w + x] = f(u, v);
-            }
-        }
+        // Every pixel is worked out on its own (the pixel functions are pure), so the rows of the
+        // bigger textures are shared out over the CPU's cores; the pixels come out the same.
+        if (h >= ParallelRows) System.Threading.Tasks.Parallel.For(0, h, y => FillRow(px, y, w, h, f));
+        else for (int y = 0; y < h; y++) FillRow(px, y, w, h, f);
 #if UNITY_EDITOR
         ReplayHooks.TextureBuilt?.Invoke(key, w, h, px);   // the regression fingerprint (editor only)
 #endif
         tex.SetPixels(px);
-        tex.Apply(false, false);
+        tex.Apply(false, true);   // nothing reads the pixels back: the CPU copy is dropped
 
         Sprite s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
         s.name = key;
         cache[key] = s;
         return s;
+    }
+
+    const int ParallelRows = 64;   // textures at least this tall are filled on several cores
+
+    static void FillRow(Color[] px, int y, int w, int h, PixelFunc f)
+    {
+        float v = ((y + 0.5f) / h) * 2f - 1f;
+        for (int x = 0; x < w; x++)
+        {
+            float u = ((x + 0.5f) / w) * 2f - 1f;
+            px[y * w + x] = f(u, v);
+        }
     }
 
     // Anti-aliased coverage: insideDist > 0 means inside the shape (in uv units).
@@ -520,10 +527,24 @@ public static class ProcSprites
     const float PetalInset = 0.02f;   // gap between a petal and the orbit lines around it
 
     /// <summary>Approximate signed distance to orbit k (tilted k * 60 degrees), positive inside.</summary>
+    static readonly float[] OrbitCos = OrbitTilts(true), OrbitSin = OrbitTilts(false);
+
+    static float[] OrbitTilts(bool cos)
+    {
+        var a = new float[3];
+        for (int k = 0; k < 3; k++)
+        {
+            float t = k * 60f * Mathf.Deg2Rad;
+            a[k] = cos ? Mathf.Cos(t) : Mathf.Sin(t);
+        }
+        return a;
+    }
+
     public static float AtomOrbitInside(float x, float y, int k)
     {
-        float t = k * 60f * Mathf.Deg2Rad;
-        float c = Mathf.Cos(t), sn = Mathf.Sin(t);
+        float c, sn;
+        if (k >= 0 && k < 3) { c = OrbitCos[k]; sn = OrbitSin[k]; }
+        else { float t = k * 60f * Mathf.Deg2Rad; c = Mathf.Cos(t); sn = Mathf.Sin(t); }
         float u = x * c + y * sn, w = -x * sn + y * c;
         const float A2 = AtomA * AtomA, B2 = AtomB * AtomB;
         float f = Mathf.Sqrt(u * u / A2 + w * w / B2);
@@ -537,8 +558,9 @@ public static class ProcSprites
     /// </summary>
     static float PetalInside(float x, float y)
     {
+        if (x <= 0f) return -1f;
         float d = Mathf.Min(AtomOrbitInside(x, y, 0), Mathf.Min(-AtomOrbitInside(x, y, 1), -AtomOrbitInside(x, y, 2)));
-        return x > 0f ? d - PetalInset : -1f;
+        return d - PetalInset;
     }
 
     /// <summary>Which petal (0..5, pointing at index * 60 degrees) contains the point, or -1.</summary>
@@ -577,8 +599,8 @@ public static class ProcSprites
     /// <summary>Petal 0's outline.</summary>
     public static Sprite AtomPetalEdge => Build("AtomPetalEdge", 512, 512, 512f, (x, y) =>
     {
-        float d = PetalInside(x, y);
         if (x <= 0f) return Color.clear;
+        float d = PetalInside(x, y);
         return new Color(1f, 1f, 1f, AA(0.006f - Mathf.Abs(d), 0.004f));
     });
 

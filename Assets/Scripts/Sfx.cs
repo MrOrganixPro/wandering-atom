@@ -17,8 +17,15 @@ public static class Sfx
         src.playOnAwake = false;
         src.spatialBlend = 0f;
         InitVoices(host);
+        // (Editor: Play mode starts without a domain reload, so the sounds from the last Play press
+        // are still here; they're the same, so they're kept.)
+        if (clipsBuilt && AllClipsAlive()) return;
+        clipsBuilt = false;
 
         clips.Clear();
+        // The synthesized sounds below are made empty at once and rendered together afterwards on
+        // worker threads (each sound's math is its own); see Rendered.
+        pending = new List<(AudioClip, System.Func<float[]>)>();
         clips["warn"]  = Synth("warn", 0.09f, t => 880f + t * 2500f, 0f, 25f, 0.22f);
         clips["dodge"] = Synth("dodge", 0.05f, t => 1500f, 0f, 60f, 0.10f);
         clips["hit"]   = Synth("hit", 0.35f, t => 220f * Mathf.Exp(-t * 6f), 0.5f, 9f, 0.75f);
@@ -100,6 +107,11 @@ public static class Sfx
         Redesign("level", Level());
         Redesign("reveal", RevealSound());
 
+        // Render them while the recordings below are loaded and tuned here.
+        var jobs = pending;
+        pending = null;
+        var rendering = RenderAll(jobs);
+
         // Moments that used to share a synthesized sound; each gets its own key now, starting
         // from the old sound in case its recording is missing.
         clips["levelStart"] = clips["start"];
@@ -119,11 +131,69 @@ public static class Sfx
             AudioClip tuned = tuning != null ? Tune(clip, tuning) : null;
             if (tuning != null && tuned == null) Debug.LogWarning("Sfx: couldn't read Resources/Sfx/" + file + " to tune it; using it as it is.");
             if (tuned == null) { clips[key] = clip; continue; }
-            if (key == "explode") clips["explode#synth"] = clips["explode"];   // the designed one it replaced
+#if UNITY_EDITOR
+            if (key == "explode") clips["explode#synth"] = clips["explode"];   // the designed one it replaced (Sound Preview)
             clips[key + "#raw"] = clip;
+#endif
             clips[key] = tuned;
         }
         LoadApproach();
+        FillRendered(jobs, rendering);
+        clipsBuilt = true;
+    }
+
+    // ----------------------------------------------------------- rendering
+
+    static bool clipsBuilt;
+
+    static bool AllClipsAlive()
+    {
+        if (clips.Count == 0) return false;
+        foreach (var c in clips.Values) if (c == null) return false;
+        return true;
+    }
+
+    /// <summary>Clips waiting for their samples while Init runs (null otherwise).</summary>
+    static List<(AudioClip clip, System.Func<float[]> render)> pending;
+
+    /// <summary>
+    /// Makes a clip of the given size and fills it with render()'s samples: at once, or, while Init
+    /// collects them, later and on a worker thread (render only uses its own state and pure math).
+    /// </summary>
+    static AudioClip Rendered(string name, int frames, int channels, int rate, System.Func<float[]> render)
+    {
+        var clip = AudioClip.Create(name, frames, channels, rate, false);
+        if (pending != null) pending.Add((clip, render));
+        else clip.SetData(render(), 0);
+        return clip;
+    }
+
+    /// <summary>Starts rendering the collected clips on worker threads (skipping any nothing uses any more).</summary>
+    static System.Threading.Tasks.Task<float[][]> RenderAll(List<(AudioClip clip, System.Func<float[]> render)> jobs)
+    {
+        var live = new HashSet<AudioClip>(clips.Values);
+        var data = new float[jobs.Count][];
+        return System.Threading.Tasks.Task.Run(() =>
+        {
+            System.Threading.Tasks.Parallel.For(0, jobs.Count, i =>
+            {
+                if (live.Contains(jobs[i].clip)) data[i] = jobs[i].render();
+            });
+            return data;
+        });
+    }
+
+    /// <summary>Fills the rendered clips (main thread, in the order they were made); drops the unused ones.</summary>
+    static void FillRendered(List<(AudioClip clip, System.Func<float[]> render)> jobs, System.Threading.Tasks.Task<float[][]> rendering)
+    {
+        float[][] data;
+        try { data = rendering.Result; }
+        catch (System.AggregateException e) { throw e.Flatten().InnerException; }
+        for (int i = 0; i < jobs.Count; i++)
+        {
+            if (data[i] != null) jobs[i].clip.SetData(data[i], 0);
+            else Object.Destroy(jobs[i].clip);   // replaced before it was ever used (a build keeps no "#old" copies)
+        }
     }
 
     /// <summary>Sound key -> recording in Resources/Sfx.</summary>
@@ -558,7 +628,9 @@ public static class Sfx
 
     static void Redesign(string name, AudioClip clip)
     {
-        if (clips.TryGetValue(name, out AudioClip old)) clips[name + "#old"] = old;
+#if UNITY_EDITOR
+        if (clips.TryGetValue(name, out AudioClip old)) clips[name + "#old"] = old;   // for the Sound Preview window
+#endif
         clips[name] = clip;
     }
 
@@ -1766,34 +1838,35 @@ public static class Sfx
     static AudioClip Design(string name, float dur, float tail, float wet, float peak, System.Func<float, float> sample)
     {
         int n = Mathf.Max(1, (int)(dur * Rate)), total = n + (int)(tail * Rate);
-        var room = new Room();
-        var data = new float[total * 2];
-        float max = 1e-6f;
-        for (int i = 0; i < total; i++)
+        return Rendered(name, total, 2, Rate, () =>
         {
-            float dry = 0f;
-            if (i < n)
+            var room = new Room();
+            var data = new float[total * 2];
+            float max = 1e-6f;
+            for (int i = 0; i < total; i++)
             {
-                float t = i / (float)Rate;
-                dry = sample(t) * Mathf.Clamp01(t * 400f) * Mathf.Clamp01((dur - t) * 200f);
+                float dry = 0f;
+                if (i < n)
+                {
+                    float t = i / (float)Rate;
+                    dry = sample(t) * Mathf.Clamp01(t * 400f) * Mathf.Clamp01((dur - t) * 200f);
+                }
+                room.Process(dry, out float l, out float r);
+                float L = dry + l * wet, R = dry + r * wet;
+                data[2 * i] = L;
+                data[2 * i + 1] = R;
+                max = Mathf.Max(max, Mathf.Max(Mathf.Abs(L), Mathf.Abs(R)));
             }
-            room.Process(dry, out float l, out float r);
-            float L = dry + l * wet, R = dry + r * wet;
-            data[2 * i] = L;
-            data[2 * i + 1] = R;
-            max = Mathf.Max(max, Mathf.Max(Mathf.Abs(L), Mathf.Abs(R)));
-        }
-        float g = peak / max;
-        int fade = Mathf.Min(total, Rate / 20);   // the room's last moments fade to silence
-        for (int i = 0; i < total; i++)
-        {
-            float e = i >= total - fade ? (total - i) / (float)fade : 1f;
-            data[2 * i] *= g * e;
-            data[2 * i + 1] *= g * e;
-        }
-        var clip = AudioClip.Create(name, total, 2, Rate, false);
-        clip.SetData(data, 0);
-        return clip;
+            float g = peak / max;
+            int fade = Mathf.Min(total, Rate / 20);   // the room's last moments fade to silence
+            for (int i = 0; i < total; i++)
+            {
+                float e = i >= total - fade ? (total - i) / (float)fade : 1f;
+                data[2 * i] *= g * e;
+                data[2 * i + 1] *= g * e;
+            }
+            return data;
+        });
     }
 
     const int Rate = 44100;
@@ -1802,16 +1875,17 @@ public static class Sfx
     static AudioClip Build(string name, float dur, System.Func<float, float> sample)
     {
         int n = Mathf.Max(1, (int)(dur * Rate));
-        var data = new float[n];
-        for (int i = 0; i < n; i++)
+        return Rendered(name, n, 1, Rate, () =>
         {
-            float t = i / (float)Rate;
-            float edge = Mathf.Clamp01(t * 400f) * Mathf.Clamp01((dur - t) * 60f);
-            data[i] = Mathf.Clamp(sample(t) * edge, -1f, 1f);
-        }
-        var clip = AudioClip.Create(name, n, 1, Rate, false);
-        clip.SetData(data, 0);
-        return clip;
+            var data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float edge = Mathf.Clamp01(t * 400f) * Mathf.Clamp01((dur - t) * 60f);
+                data[i] = Mathf.Clamp(sample(t) * edge, -1f, 1f);
+            }
+            return data;
+        });
     }
 
     /// <param name="square">0 = pure sine, 1 = square wave (buzzier).</param>
@@ -1819,22 +1893,23 @@ public static class Sfx
     {
         const int rate = 44100;
         int n = Mathf.Max(1, (int)(dur * rate));
-        var data = new float[n];
-        var rng = new System.Random(name.GetHashCode());
-        float phase = 0f;
-        for (int i = 0; i < n; i++)
+        return Rendered(name, n, 1, rate, () =>
         {
-            float t = i / (float)rate;
-            phase += 2f * Mathf.PI * freq(t) / rate;
-            float sine = Mathf.Sin(phase);
-            float tone = Mathf.Lerp(sine, Mathf.Sign(sine) * 0.7f, square);
-            float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-            float s = tone * (1f - noiseMix) + noise * noiseMix;
-            float env = Mathf.Exp(-t * decay) * Mathf.Clamp01(t * 400f) * Mathf.Clamp01((dur - t) * 60f);
-            data[i] = s * env * vol;
-        }
-        var clip = AudioClip.Create(name, n, 1, rate, false);
-        clip.SetData(data, 0);
-        return clip;
+            var data = new float[n];
+            var rng = new System.Random(name.GetHashCode());
+            float phase = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)rate;
+                phase += 2f * Mathf.PI * freq(t) / rate;
+                float sine = Mathf.Sin(phase);
+                float tone = Mathf.Lerp(sine, Mathf.Sign(sine) * 0.7f, square);
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float s = tone * (1f - noiseMix) + noise * noiseMix;
+                float env = Mathf.Exp(-t * decay) * Mathf.Clamp01(t * 400f) * Mathf.Clamp01((dur - t) * 60f);
+                data[i] = s * env * vol;
+            }
+            return data;
+        });
     }
 }
