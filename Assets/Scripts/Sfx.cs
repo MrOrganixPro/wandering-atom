@@ -122,13 +122,32 @@ public static class Sfx
         clips["overcharge"] = clips["charge"];
         clips["startPick"] = clips["reveal"];
 
-        // Recorded sounds (Assets/Resources/Sfx) replace the synthesized ones.
-        foreach (var (key, file) in Files)
+        // Recorded sounds (Assets/Resources/Sfx) replace the synthesized ones. Their samples are read
+        // here, tuned on worker threads (like the synthesized ones, pure math), and put in place in order.
+        var recordings = new AudioClip[Files.Length];
+        var tuneJobs = new TuneJob[Files.Length];
+        for (int i = 0; i < Files.Length; i++)
         {
-            var clip = Resources.Load<AudioClip>("Sfx/" + file);
+            recordings[i] = Resources.Load<AudioClip>("Sfx/" + Files[i].file);
+            if (recordings[i] == null) continue;
+            string key = Files[i].key;
+            Tuning tuning = System.Array.Find(Tunings, x => x.key == key);
+            if (tuning != null) tuneJobs[i] = TuneRead(recordings[i], tuning);
+        }
+        var approachClips = LoadApproachClips();
+        var approachHz = new float[approachClips.Length];
+        System.Threading.Tasks.Parallel.For(0, tuneJobs.Length + approachClips.Length, i =>
+        {
+            if (i < tuneJobs.Length) tuneJobs[i]?.Process();
+            else approachHz[i - tuneJobs.Length] = approachClips[i - tuneJobs.Length].Pitch();
+        });
+        for (int i = 0; i < Files.Length; i++)
+        {
+            var (key, file) = Files[i];
+            var clip = recordings[i];
             if (clip == null) { Debug.LogWarning("Sfx: missing Resources/Sfx/" + file + ", using the synthesized sound."); continue; }
             Tuning tuning = System.Array.Find(Tunings, x => x.key == key);
-            AudioClip tuned = tuning != null ? Tune(clip, tuning) : null;
+            AudioClip tuned = tuning != null ? TuneFinish(tuneJobs[i]) : null;
             if (tuning != null && tuned == null) Debug.LogWarning("Sfx: couldn't read Resources/Sfx/" + file + " to tune it; using it as it is.");
             if (tuned == null) { clips[key] = clip; continue; }
 #if UNITY_EDITOR
@@ -137,7 +156,7 @@ public static class Sfx
 #endif
             clips[key] = tuned;
         }
-        LoadApproach();
+        LoadApproach(approachClips, approachHz);
         FillRendered(jobs, rendering);
         clipsBuilt = true;
     }
@@ -234,11 +253,27 @@ public static class Sfx
     }
 
     /// <summary>Loads the approach sounds and sorts them by their measured pitch.</summary>
-    static void LoadApproach()
+    /// <summary>An approach sound's samples (read on the main thread), to measure its pitch anywhere.</summary>
+    class ApproachClip
+    {
+        public AudioClip clip;
+        public float[] mono;
+        public int rate;
+        public float Pitch() => EstimatePitch(mono, rate);
+    }
+
+    static ApproachClip[] LoadApproachClips()
     {
         var loaded = Resources.LoadAll<AudioClip>("Sfx/Approach");
+        var list = new List<ApproachClip>();
+        foreach (var c in loaded) if (c != null) list.Add(new ApproachClip { clip = c, mono = MonoData(c), rate = c.frequency });
+        return list.ToArray();
+    }
+
+    static void LoadApproach(ApproachClip[] measured, float[] hz)
+    {
         var list = new List<(AudioClip clip, float hz)>();
-        foreach (var c in loaded) if (c != null) list.Add((c, EstimatePitch(c)));
+        for (int i = 0; i < measured.Length; i++) list.Add((measured[i].clip, hz[i]));
         // Unmeasurable ones (0 Hz) keep their file order, after sorting by name.
         list.Sort((a, b) => string.CompareOrdinal(a.clip.name, b.clip.name));
         if (list.TrueForAll(x => x.hz > 0f)) list.Sort((a, b) => a.hz.CompareTo(b.hz));
@@ -253,10 +288,8 @@ public static class Sfx
     /// Fundamental frequency of the loudest part of a clip (normalized autocorrelation over a
     /// short window), or 0 if it can't be read or has no clear pitch.
     /// </summary>
-    static float EstimatePitch(AudioClip clip)
+    static float EstimatePitch(float[] mono, int rate)
     {
-        float[] mono = MonoData(clip);
-        int rate = clip.frequency;
         if (mono == null || mono.Length < PitchWin * 2) return 0f;
 
         // Loudest window.
@@ -377,18 +410,62 @@ public static class Sfx
     /// synthesized punch under the hit, puts it in the shared room, caps its length and
     /// normalizes it. Null if the clip can't be read.
     /// </summary>
+    /// <summary>A recording being tuned: read on the main thread, processed anywhere, made into a clip on the main thread.</summary>
+    class TuneJob
+    {
+        public Tuning tu;
+        public float[] src;
+        public int ch, rate, samples;
+        public float length;
+        public float[] data;   // the result (null: it couldn't be tuned)
+        public int total;
+        public string log;
+
+        public void Process() => data = TuneSamples(this);
+    }
+
     static AudioClip Tune(AudioClip raw, Tuning tu)
     {
+        var job = TuneRead(raw, tu);
+        job?.Process();
+        return TuneFinish(job);
+    }
+
+    /// <summary>Reads a recording's samples (main thread). Null if it can't be read.</summary>
+    static TuneJob TuneRead(AudioClip raw, Tuning tu)
+    {
         if (raw.loadState != AudioDataLoadState.Loaded && !raw.LoadAudioData()) return null;
-        int ch = Mathf.Max(1, raw.channels), rate = raw.frequency;
+        int ch = Mathf.Max(1, raw.channels);
         var src = new float[raw.samples * ch];
         if (!raw.GetData(src, 0)) return null;
+        return new TuneJob { tu = tu, src = src, ch = ch, rate = raw.frequency, samples = raw.samples, length = raw.length };
+    }
+
+    /// <summary>The tuned recording as a clip (main thread), logging what was done. Null if it couldn't be tuned.</summary>
+    static AudioClip TuneFinish(TuneJob job)
+    {
+        if (job == null || job.data == null) return null;
+        var clip = AudioClip.Create(job.tu.key, job.total, 2, job.rate, false);
+        clip.SetData(job.data, 0);
+        Debug.Log(job.log);
+        return clip;
+    }
+
+    /// <summary>
+    /// The tuning itself (pure math, any thread): trims the lead-in, shifts it into key, filters
+    /// it, adds the punch, puts it in the room, caps its length and normalizes it.
+    /// </summary>
+    static float[] TuneSamples(TuneJob job)
+    {
+        Tuning tu = job.tu;
+        float[] src = job.src;
+        int ch = job.ch, rate = job.rate, samples = job.samples;
 
         float peak = 0f;
         foreach (float x in src) peak = Mathf.Max(peak, Mathf.Abs(x));
         if (peak <= 1e-5f) return null;
         int start = 0;   // first frame louder than 3% of the peak, minus 5 ms
-        while (start < raw.samples && Mathf.Abs(src[start * ch]) < peak * 0.03f && Mathf.Abs(src[start * ch + ch - 1]) < peak * 0.03f) start++;
+        while (start < samples && Mathf.Abs(src[start * ch]) < peak * 0.03f && Mathf.Abs(src[start * ch + ch - 1]) < peak * 0.03f) start++;
         start = Mathf.Max(0, start - rate / 200);
 
         float keyCents = 0f;
@@ -397,7 +474,7 @@ public static class Sfx
         float cents = keyCents + tu.pitch * 100f;
         float ratio = Mathf.Pow(2f, cents / 1200f);   // > 1: higher (and shorter)
 
-        int left = (int)((raw.samples - start - 1) / ratio);
+        int left = (int)((samples - start - 1) / ratio);
         int body = Mathf.Max(1, Mathf.Min(left, (int)(tu.maxLength * rate)));
         bool capped = body < left;
         int fade = capped ? Mathf.Min(body, rate / 2) : Mathf.Min(body, rate / 50);
@@ -420,7 +497,7 @@ public static class Sfx
                 float pos = start + i * ratio;
                 int j = (int)pos;
                 float f = pos - j;
-                int a = j * ch, b = Mathf.Min(j + 1, raw.samples - 1) * ch;
+                int a = j * ch, b = Mathf.Min(j + 1, samples - 1) * ch;
                 l = src[a] + (src[b] - src[a]) * f;
                 r = src[a + ch - 1] + (src[b + ch - 1] - src[a + ch - 1]) * f;
                 if (cut)
@@ -465,12 +542,11 @@ public static class Sfx
             data[2 * i] *= g * e;
             data[2 * i + 1] *= g * e;
         }
-        var clip = AudioClip.Create(tu.key, total, 2, rate, false);
-        clip.SetData(data, 0);
         string keyNote = tu.toKey ? ". Notes found: " + (notes.Length > 0 ? notes : "none, so not shifted into key") : "";
-        Debug.Log($"Sfx: tuned {tu.key} ({raw.length:0.00} s, {ch} ch, {rate} Hz): trimmed {start / (float)rate:0.000} s of lead-in, "
-                + $"shifted {cents:0} cents, kept {body / (float)rate:0.00} s{(capped ? " (capped)" : "")}{keyNote}.");
-        return clip;
+        job.log = $"Sfx: tuned {tu.key} ({job.length:0.00} s, {ch} ch, {rate} Hz): trimmed {start / (float)rate:0.000} s of lead-in, "
+                + $"shifted {cents:0} cents, kept {body / (float)rate:0.00} s{(capped ? " (capped)" : "")}{keyNote}.";
+        job.total = total;
+        return data;
     }
 
     static readonly int[] DMinor = { 2, 4, 5, 7, 9, 10, 0 };   // pitch classes: D E F G A Bb C
