@@ -107,7 +107,7 @@ public partial class PendulumController
         foreach (var r in shellRings) if (r != null) Destroy(r.gameObject);
         shellRings = new SpriteRenderer[shellCapacities.Length];
         for (int s = 0; s < shellRings.Length; s++)
-            shellRings[s] = NewSprite("ShellRing" + s, pod, ProcSprites.Ring, Color.clear, -10, ShellLength(s) / 0.485f);
+            shellRings[s] = NewSprite("ShellRing" + s, pod, ProcSprites.Ring, Color.clear, -10, ShellLength(s) / ProcSprites.RingRadius);
     }
 
     /// <summary>

@@ -337,7 +337,7 @@ public partial class PendulumController : MonoBehaviour
 
         RebuildShellRings();
 
-        grabHint = NewSprite("GrabHint", pod, ProcSprites.Ring, Color.clear, 7, grabRadius / 0.485f);
+        grabHint = NewSprite("GrabHint", pod, ProcSprites.Ring, Color.clear, 7, grabRadius / ProcSprites.RingRadius);
         reachRing = NewSprite("PickupReach", pod, ProcSprites.Ring, Color.clear, -9, 1f);
 
         thruster = new GameObject("Thruster").transform;

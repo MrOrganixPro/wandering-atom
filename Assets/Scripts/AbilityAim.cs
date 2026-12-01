@@ -84,13 +84,13 @@ public class AbilityAim : MonoBehaviour
         edgeA.enabled = edgeB.enabled = fill.enabled = false;
         ghost.enabled = ghostRing.enabled = rangeRing.enabled = true;
         rangeRing.transform.position = from;
-        rangeRing.transform.localScale = Vector3.one * range / 0.485f;
+        rangeRing.transform.localScale = Vector3.one * range / ProcSprites.RingRadius;
         rangeRing.color = new Color(c.r, c.g, c.b, 0.22f + 0.08f * pulse);
         ghost.transform.position = to;
         ghost.transform.localScale = Vector3.one * blastRadius * 1.4f;
         ghost.color = new Color(c.r, c.g, c.b, 0.18f * pulse);
         ghostRing.transform.position = to;
-        ghostRing.transform.localScale = Vector3.one * blastRadius / 0.485f;
+        ghostRing.transform.localScale = Vector3.one * blastRadius / ProcSprites.RingRadius;
         ghostRing.color = new Color(c.r, c.g, c.b, 0.7f * pulse);
     }
 

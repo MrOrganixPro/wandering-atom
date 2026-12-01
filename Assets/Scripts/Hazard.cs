@@ -196,7 +196,7 @@ public class Hazard : MonoBehaviour
             {
                 float k = Mathf.Repeat(age * 0.35f + i / (float)swirl.Length, 1f);   // 0 = outer edge, 1 = core
                 float rr = Mathf.Lerp(pullRadius, radius, k * k);
-                swirl[i].transform.localScale = Vector3.one * rr / 0.485f;
+                swirl[i].transform.localScale = Vector3.one * rr / ProcSprites.RingRadius;
                 swirl[i].color = new Color(WellColor.r, WellColor.g, WellColor.b, 0.05f + 0.4f * k * (1f - k) * 2f);
             }
             coreGlow.color = new Color(WellColor.r, WellColor.g, WellColor.b, 0.45f + 0.2f * Mathf.Sin(age * 5f));

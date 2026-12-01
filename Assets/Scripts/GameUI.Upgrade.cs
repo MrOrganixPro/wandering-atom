@@ -528,7 +528,6 @@ public partial class GameUI
     // ---------------------------------------------------------------- update
 
     static float EaseOut(float t) => 1f - (1f - t) * (1f - t) * (1f - t);
-    static float EaseInOut(float t) => t * t * (3f - 2f * t);
 
     void UpdateAtomPicker()
     {
@@ -821,9 +820,9 @@ public partial class GameUI
 
         float k = 1f;   // 0 = on the map, 1 = in the center
         if (gm.UpgradeFinishing)
-            k = 1f - EaseInOut(Mathf.Clamp01((T - gm.AbsorbTime) / Mathf.Max(0.05f, gm.CoreReturnTime)));
+            k = 1f - Smooth(Mathf.Clamp01((T - gm.AbsorbTime) / Mathf.Max(0.05f, gm.CoreReturnTime)));
         else if (gm.PickNumber == 0)
-            k = EaseInOut(Mathf.Clamp01(T / Mathf.Max(0.05f, gm.CoreFlyTime)));
+            k = Smooth(Mathf.Clamp01(T / Mathf.Max(0.05f, gm.CoreFlyTime)));
 
         Vector2 off = (home - AtomCenter) * (1f - k);
         // A gentle arc on the way, so it doesn't just slide.
@@ -928,7 +927,7 @@ public partial class GameUI
         }
 
         absorbIcon.style.opacity = 0f;
-        float m = EaseInOut((t - Curl) / (1f - Curl));
+        float m = Smooth((t - Curl) / (1f - Curl));
         PlaceAt(absorbBall, AbsorbPath(m), 70f);
         float flick = 0.9f + 0.2f * Mathf.Sin(GameTime.UnscaledTime * 50f);
         float bs = Mathf.Lerp(1f, 0.55f, m) * flick;

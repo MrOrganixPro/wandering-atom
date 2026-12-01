@@ -261,6 +261,10 @@ public partial class GameUI
         return b;
     }
 
+    /// <summary>Every upgrade type, in card order (made once; Enum.GetValues makes a new array each call).</summary>
+    static readonly GameManager.UpgradeType[] AllUpgradeTypes =
+        (GameManager.UpgradeType[])System.Enum.GetValues(typeof(GameManager.UpgradeType));
+
     void UpdateButtons()
     {
         float dt = GameTime.UnscaledDeltaTime;
@@ -402,7 +406,7 @@ public partial class GameUI
 
     void UpdateStrip(Strip s)
     {
-        var types = (GameManager.UpgradeType[])System.Enum.GetValues(typeof(GameManager.UpgradeType));
+        var types = AllUpgradeTypes;
         int sig = 17;
         foreach (var u in types) sig = sig * 31 + gm.OwnedCount(u);
         if (sig == s.sig) return;

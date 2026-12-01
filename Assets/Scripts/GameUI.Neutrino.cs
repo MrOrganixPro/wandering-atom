@@ -59,13 +59,22 @@ public partial class GameUI
         Show(hudNeutrinoRow, false);
     }
 
+    int hudNeutrinoShown = -1;
+    Label hudNeutrinoShownOn;
+
     void UpdateHudNeutrinos()
     {
         if (hudNeutrinoRow == null) return;
         int n = gm.Neutrinos;
         Show(hudNeutrinoRow, n > 0);
         if (n <= 0) return;
-        hudNeutrinoLabel.text = "×" + n;
+        // A new string only when the count changes, or the label is a new one (the UI is rebuilt on a language change).
+        if (n != hudNeutrinoShown || hudNeutrinoLabel != hudNeutrinoShownOn)
+        {
+            hudNeutrinoLabel.text = "×" + n;
+            hudNeutrinoShown = n;
+            hudNeutrinoShownOn = hudNeutrinoLabel;
+        }
         hudNeutrinoIcon.style.opacity = GhostFlicker(GameTime.UnscaledTime, 1.3f);
     }
 
@@ -198,7 +207,7 @@ public partial class GameUI
 
             // ---- Flight: counter -> petal, with a pale tail.
             float f = Mathf.Clamp01(u.age / UnlockFly);
-            float m = EaseInOut(f);
+            float m = Smooth(f);
             if (f < 1f)
             {
                 float flick = GhostFlicker(GameTime.UnscaledTime * 3f, i + 0.5f);

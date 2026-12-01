@@ -49,7 +49,7 @@ public class ShockRing : MonoBehaviour
         float ease = 1f - (1f - k) * (1f - k) * (1f - k);   // fast out, slow at the edge
         float r = Mathf.Max(0.05f, radius * ease);
         float fade = 1f - k;
-        ring.transform.localScale = Vector3.one * r / 0.485f;   // Ring sprite radius is 0.485 units at scale 1
+        ring.transform.localScale = Vector3.one * r / ProcSprites.RingRadius;
         ring.color = new Color(color.r, color.g, color.b, 0.9f * fade);
         glow.transform.localScale = Vector3.one * r * 2.2f;
         glow.color = new Color(color.r, color.g, color.b, 0.18f * fade);

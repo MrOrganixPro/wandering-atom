@@ -46,7 +46,7 @@ public partial class PendulumController
         // Faint ring showing the thruster's extra pickup reach (Pickup Range upgrade).
         if (pickupBonus > 0f && alive)
         {
-            reachRing.transform.localScale = Vector3.one * (coreRadius + pickupBonus) / 0.485f;
+            reachRing.transform.localScale = Vector3.one * (coreRadius + pickupBonus) / ProcSprites.RingRadius;
             reachRing.color = new Color(Pickup.Gold.r, Pickup.Gold.g, Pickup.Gold.b, 0.12f);
         }
         else reachRing.color = Color.clear;

@@ -161,6 +161,8 @@ public partial class GameUI
     /// down to the picked token, and charged edges: a crisp line in its color with small arcs
     /// crawling along it and crackling.
     /// </summary>
+    readonly List<Vector2> panelOutline = new List<Vector2>(7);
+
     void DrawInfoPanel(MeshGenerationContext mgc)
     {
         if (chooserSel < 0 || chooserSel >= tokens.Count) return;
@@ -189,7 +191,9 @@ public partial class GameUI
         float k0 = Mathf.InverseLerp(bl.x, br.x, baseX - 16f), k1 = Mathf.InverseLerp(bl.x, br.x, baseX + 16f);
         Vector2 baseL = Vector2.Lerp(bl, br, k0), baseR = Vector2.Lerp(bl, br, k1);
 
-        var outline = new List<Vector2> { tl, tr, br, baseR, tip, baseL, bl };
+        var outline = panelOutline;   // (reused: this draws every frame)
+        outline.Clear();
+        outline.Add(tl); outline.Add(tr); outline.Add(br); outline.Add(baseR); outline.Add(tip); outline.Add(baseL); outline.Add(bl);
         var p = mgc.painter2D;
         p.fillColor = new Color(0.035f + 0.15f * flare, 0.045f + 0.17f * flare, 0.09f + 0.18f * flare, 0.92f);
         p.BeginPath();

@@ -179,6 +179,9 @@ public static class ProcSprites
     });
 
     /// <summary>Thin circle outline at radius 0.97 (of half-size). 1 world unit across.</summary>
+    /// <summary>The Ring sprite's radius at scale 1 (world units): scale = wanted radius / RingRadius.</summary>
+    public const float RingRadius = 0.485f;
+
     public static Sprite Ring => Build("Ring", 512, 512, 512f, (x, y) =>
     {
         float r = Mathf.Sqrt(x * x + y * y);
