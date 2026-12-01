@@ -535,7 +535,7 @@ public partial class GameUI
     {
         if (attackTip == null) return;
         bool on = attackTipHover && indexOpen && shownAttack != Attack.None;
-        attackTipFade = Mathf.MoveTowards(attackTipFade, on ? 1f : 0f, Time.unscaledDeltaTime / 0.18f);
+        attackTipFade = Mathf.MoveTowards(attackTipFade, on ? 1f : 0f, GameTime.UnscaledDeltaTime / 0.18f);
         Show(attackTip, attackTipFade > 0f);
         if (attackTipFade <= 0f) return;
         // Just below the badge, centered on it (kept on screen).
@@ -581,8 +581,8 @@ public partial class GameUI
         if (pauseScreen != null) Show(pauseScreen, st == GameManager.State.Paused && !indexOpen);
         if (!indexOpen) return;
         if (builtTab != indexTab) RebuildGrid();
-        UpdateDemo(Time.unscaledDeltaTime);
-        UpdateStage(detailStage, Time.unscaledDeltaTime);
+        UpdateDemo(GameTime.UnscaledDeltaTime);
+        UpdateStage(detailStage, GameTime.UnscaledDeltaTime);
     }
 
     // ----------------------------------------------------------------- demo

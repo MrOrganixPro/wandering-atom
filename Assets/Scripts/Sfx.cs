@@ -153,6 +153,9 @@ public static class Sfx
     /// <summary>Plays the approach sound for 'pace' (0 = slowest spawning, lowest pitch; 1 = fastest, highest).</summary>
     public static void PlayApproach(float pace, float volume = 1f)
     {
+#if UNITY_EDITOR
+        ReplayHooks.SfxPlayed?.Invoke("approach:" + pace + ":" + volume);
+#endif
         if (src == null) return;
         if (approach.Length == 0) { Play("warn", volume); return; }
         LastPlayFrame = Time.frameCount;
@@ -484,6 +487,9 @@ public static class Sfx
     /// </summary>
     public static void PlayHint(string name, float seconds, float volume = 1f, int repeats = 1, float gap = 0.12f)
     {
+#if UNITY_EDITOR
+        ReplayHooks.SfxPlayed?.Invoke("hint:" + name + ":" + seconds + ":" + volume + ":" + repeats + ":" + gap);
+#endif
         if (src == null) return;
         string key = $"{name}#hint{Mathf.RoundToInt(seconds * 1000f)}x{repeats}";
         if (!clips.TryGetValue(key, out AudioClip c))
@@ -528,6 +534,9 @@ public static class Sfx
 
     public static void Play(string name, float volume = 1f)
     {
+#if UNITY_EDITOR
+        ReplayHooks.SfxPlayed?.Invoke(name + ":" + volume);   // the regression replay's record (editor only)
+#endif
         if (src == null) return;
         if (!clips.TryGetValue(name, out AudioClip c) || c == null) return;
         LastPlayFrame = Time.frameCount;
@@ -615,6 +624,9 @@ public static class Sfx
     /// </summary>
     public static void PlaySuspense(float dur, float volume = 1f)
     {
+#if UNITY_EDITOR
+        ReplayHooks.SfxPlayed?.Invoke("suspense:" + dur + ":" + volume);
+#endif
         if (src == null) return;
         string key = "suspense" + Mathf.RoundToInt(dur * 100f);
         if (!clips.TryGetValue(key, out AudioClip c) || c == null)

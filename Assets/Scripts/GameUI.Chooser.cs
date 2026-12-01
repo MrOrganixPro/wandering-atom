@@ -167,7 +167,7 @@ public partial class GameUI
         Rect r = panelFrame.contentRect;
         if (float.IsNaN(r.width) || r.width < 10f) return;
         ChooserToken tk = tokens[chooserSel];
-        float ut = Time.unscaledTime;
+        float ut = GameTime.UnscaledTime;
         float flare = Starting ? Mathf.Clamp01(startAge / 0.35f) : 0f;   // the way in: it lights up
         Color edge = Color.Lerp(tk.unlocked ? tk.color : new Color(0.6f, 0.62f, 0.72f), Color.white, 0.6f * flare);
 
@@ -499,7 +499,7 @@ public partial class GameUI
         if (chooserScreen == null) return;
         Show(chooserScreen, chooserOpen);
         if (!chooserOpen) return;
-        float dt = Mathf.Min(Time.unscaledDeltaTime, MaxAnimStep), ut = Time.unscaledTime;
+        float dt = Mathf.Min(GameTime.UnscaledDeltaTime, MaxAnimStep), ut = GameTime.UnscaledTime;
         chooserAge += dt;
         UpdateStage(panelStage, dt);
         UpdateFlyingAtom(dt);

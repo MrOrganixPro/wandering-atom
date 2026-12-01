@@ -260,7 +260,7 @@ public partial class GameUI
     void UpdateStory(GameManager.State st)
     {
         if (storyScreen == null) return;
-        float dt = Time.unscaledDeltaTime;
+        float dt = GameTime.UnscaledDeltaTime;
 
         storyFlashAmt = Mathf.MoveTowards(storyFlashAmt, 0f, dt / 1.5f);
         storyShake = Mathf.MoveTowards(storyShake, 0f, dt / 0.9f);

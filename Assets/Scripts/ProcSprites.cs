@@ -32,6 +32,9 @@ public static class ProcSprites
                 px[y * w + x] = f(u, v);
             }
         }
+#if UNITY_EDITOR
+        ReplayHooks.TextureBuilt?.Invoke(key, w, h, px);   // the regression fingerprint (editor only)
+#endif
         tex.SetPixels(px);
         tex.Apply(false, false);
 

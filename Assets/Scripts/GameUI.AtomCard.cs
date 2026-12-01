@@ -68,7 +68,7 @@ public partial class GameUI
         var p = mgc.painter2D;
         p.lineCap = LineCap.Round;
         Vector2 c = new Vector2(AtomViewSize * 0.5f, AtomViewSize * 0.5f);
-        float ut = Time.unscaledTime;
+        float ut = GameTime.UnscaledTime;
 
         // Noble Atom: the rings shine gold while the bonds can't break.
         float noble = gm.ActiveCharacter == GameManager.Character.Sluggish ? Mathf.Clamp01(pc.NobleBond) : 0f;

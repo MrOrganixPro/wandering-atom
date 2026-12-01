@@ -69,7 +69,7 @@ public partial class GameUI
         if (st == GameManager.State.Playing || st == GameManager.State.Dying)
         {
             float before = announceAge;
-            announceAge += Time.unscaledDeltaTime;
+            announceAge += GameTime.UnscaledDeltaTime;
             // A warning beep every half second while it's up.
             if (announceBeeps && announceAge < announceLife && Mathf.Floor(before / 0.5f) != Mathf.Floor(announceAge / 0.5f))
                 Sfx.Play("warn", 0.7f);

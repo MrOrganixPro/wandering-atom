@@ -88,7 +88,7 @@ public partial class GameUI
     void UpdateFade()
     {
         if (fadeAge < 0f) return;
-        fadeAge += Mathf.Min(Time.unscaledDeltaTime, MaxAnimStep);
+        fadeAge += Mathf.Min(GameTime.UnscaledDeltaTime, MaxAnimStep);
         float a = fadeAge < fadeInTime ? fadeAge / fadeInTime
                 : fadeAge < fadeInTime + fadeHold ? 1f
                 : 1f - (fadeAge - fadeInTime - fadeHold) / fadeOutTime;
@@ -309,7 +309,7 @@ public partial class GameUI
 
     void UpdateTitle()
     {
-        float dt = Mathf.Min(Time.unscaledDeltaTime, MaxAnimStep), ut = Time.unscaledTime;   // (a hitch can't skip the intro)
+        float dt = Mathf.Min(GameTime.UnscaledDeltaTime, MaxAnimStep), ut = GameTime.UnscaledTime;   // (a hitch can't skip the intro)
         if (!titleWasShown) { titleWasShown = true; titleAge = 0f; titlePushAge = -1f; }
         titleAge += dt;
         float t = titleAge;

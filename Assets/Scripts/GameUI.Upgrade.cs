@@ -532,7 +532,7 @@ public partial class GameUI
 
     void UpdateAtomPicker()
     {
-        float dt = Time.unscaledDeltaTime, ut = Time.unscaledTime;
+        float dt = GameTime.UnscaledDeltaTime, ut = GameTime.UnscaledTime;
 
         // A pick was just made: launch it into the core (before the petals are rebuilt).
         if (gm.LastPickVersion != shownPickVersion)
@@ -930,7 +930,7 @@ public partial class GameUI
         absorbIcon.style.opacity = 0f;
         float m = EaseInOut((t - Curl) / (1f - Curl));
         PlaceAt(absorbBall, AbsorbPath(m), 70f);
-        float flick = 0.9f + 0.2f * Mathf.Sin(Time.unscaledTime * 50f);
+        float flick = 0.9f + 0.2f * Mathf.Sin(GameTime.UnscaledTime * 50f);
         float bs = Mathf.Lerp(1f, 0.55f, m) * flick;
         absorbBall.style.scale = new Scale(new Vector3(bs, bs, 1f));
         absorbBall.style.opacity = 1f;

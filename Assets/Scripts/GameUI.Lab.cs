@@ -763,7 +763,7 @@ public partial class GameUI
         UpdateChooser();
         if (!labOpen) return;
 
-        float dt = Time.unscaledDeltaTime, ut = Time.unscaledTime;
+        float dt = GameTime.UnscaledDeltaTime, ut = GameTime.UnscaledTime;
         labReveal = Mathf.Min(LabRevealEnd, labReveal + dt);
         labPan = ClampLabPan(labPan);   // also when the window is resized
         labWorld.style.translate = new Translate(labPan.x, labPan.y);
@@ -1013,7 +1013,7 @@ public partial class GameUI
         var p = mgc.painter2D;
         p.lineCap = LineCap.Round;
         p.lineJoin = LineJoin.Round;
-        float ut = Time.unscaledTime;
+        float ut = GameTime.UnscaledTime;
         float fade = Mathf.Clamp01(labReveal / 0.4f);
 
         // Drifting motes: they fill the screen wherever the map is, moving slower than it (depth).

@@ -110,10 +110,20 @@ public partial class GameManager
         // The Alkali throw is measured from the electron it throws (the outermost), not the atom.
         if (ability == AbilityKind.Throw) pendulum.OutermostPosition(out origin);
         var pointer = Pointer.current;
-        if (pointer != null && cam != null)
+        bool pointing = pointer != null && cam != null;
+#if UNITY_EDITOR
+        if (ReplayHooks.Active) pointing = true;   // a scripted regression replay (editor only)
+#endif
+        if (pointing)
         {
-            Vector2 sp = pointer.position.ReadValue();
-            Vector2 w = View25D.ScreenToPlane(sp);
+            Vector2 w;
+#if UNITY_EDITOR
+            if (ReplayHooks.Active) w = ReplayHooks.AimPoint; else
+#endif
+            {
+                Vector2 sp = pointer.position.ReadValue();
+                w = View25D.ScreenToPlane(sp);
+            }
             Vector2 d = w - origin;
             if (d.sqrMagnitude > 0.04f) aimDir = d.normalized;
             aimDistance = Mathf.Min(d.magnitude, AlkaliThrowRange);
@@ -127,7 +137,11 @@ public partial class GameManager
         if (Time.frameCount == aimStartFrame) return;   // the click that opened it
         var kb = Keyboard.current;
         var mouse = Mouse.current;
-        if ((kb != null && kb.escapeKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame))
+        bool cancel = (kb != null && kb.escapeKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame);
+#if UNITY_EDITOR
+        if (ReplayHooks.Active) cancel = false;
+#endif
+        if (cancel)
         {
             EndAbilityAim();
             Sfx.Play("tick", 0.5f);
@@ -135,6 +149,9 @@ public partial class GameManager
         }
         bool clicked = pointer != null && pointer.press.wasPressedThisFrame && !PointerOverAbilityButton;
         bool spaced = kb != null && kb.spaceKey.wasPressedThisFrame;   // Space fires at the current aim
+#if UNITY_EDITOR
+        if (ReplayHooks.Active) { clicked = false; spaced = ReplayHooks.Fire; }
+#endif
         if (clicked || spaced)
         {
             EndAbilityAim();
@@ -289,7 +306,7 @@ public class AbilityAim : MonoBehaviour
     public void ShowDash(Vector2 from, Vector2 to, int electrons, Color c)
     {
         gameObject.SetActive(true);
-        float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 8f);
+        float pulse = 0.6f + 0.4f * Mathf.Sin(GameTime.UnscaledTime * 8f);
         SetLine(path, from, to, new Color(c.r, c.g, c.b, 0.8f * pulse));
         edgeA.enabled = edgeB.enabled = fill.enabled = rangeRing.enabled = false;
         ghost.enabled = ghostRing.enabled = true;
@@ -308,7 +325,7 @@ public class AbilityAim : MonoBehaviour
     public void ShowThrow(Vector2 from, Vector2 to, float range, float blastRadius, Color c)
     {
         gameObject.SetActive(true);
-        float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 8f);
+        float pulse = 0.6f + 0.4f * Mathf.Sin(GameTime.UnscaledTime * 8f);
         SetLine(path, from, to, new Color(c.r, c.g, c.b, 0.8f * pulse));
         edgeA.enabled = edgeB.enabled = fill.enabled = false;
         ghost.enabled = ghostRing.enabled = rangeRing.enabled = true;
@@ -327,7 +344,7 @@ public class AbilityAim : MonoBehaviour
     public void ShowBlast(Vector2 origin, Vector2 dir, float length, float width, Color c)
     {
         gameObject.SetActive(true);
-        float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 8f);
+        float pulse = 0.6f + 0.4f * Mathf.Sin(GameTime.UnscaledTime * 8f);
         Vector2 side = new Vector2(-dir.y, dir.x) * width * 0.5f;
         Vector2 end = origin + dir * length;
         edgeA.enabled = edgeB.enabled = fill.enabled = true;

@@ -460,14 +460,14 @@ public class PendulumController : MonoBehaviour
         boostTimer -= dt;
 
         // Upgrade screen: the core is shown in the UI instead; the electrons fade out meanwhile.
-        presence = Mathf.MoveTowards(presence, upgradeHidden ? 0f : 1f, Time.unscaledDeltaTime / 0.35f);
+        presence = Mathf.MoveTowards(presence, upgradeHidden ? 0f : 1f, GameTime.UnscaledDeltaTime / 0.35f);
         if (alive && pod.gameObject.activeSelf == upgradeHidden) pod.gameObject.SetActive(!upgradeHidden);
 
         // No input while paused, nor on the frame a click fired an Excited Atom ability.
         if (alive && !ShakingApart && Time.timeScale > 0f && Time.frameCount != SuppressInputFrame) ReadInput();
         else if (!alive || ShakingApart) { thrust = Vector2.zero; EndDrag(); }
         if (meltingDown) pivotVel *= Mathf.Exp(-4f * dt);   // grinds to a halt while it comes apart
-        if (secondWinding && Time.timeScale > 0f) pivotVel *= Mathf.Exp(-4f * Time.unscaledDeltaTime);   // real time: the world is in slow motion
+        if (secondWinding && Time.timeScale > 0f) pivotVel *= Mathf.Exp(-4f * GameTime.UnscaledDeltaTime);   // real time: the world is in slow motion
 
         Simulate(dt);
         UpdateTurrets(dt);
@@ -611,7 +611,7 @@ public class PendulumController : MonoBehaviour
 
     void UpdateSecondWind()
     {
-        float udt = Time.timeScale > 0f ? Time.unscaledDeltaTime : 0f;   // stops while paused
+        float udt = Time.timeScale > 0f ? GameTime.UnscaledDeltaTime : 0f;   // stops while paused
         secondWindT += udt;
         float p = Mathf.Clamp01(secondWindT / secondWindDur);
         ShakeApart(0.92f * Mathf.Pow(p, 1.6f), secondWindT, udt);        // almost, but not quite
@@ -718,6 +718,9 @@ public class PendulumController : MonoBehaviour
 
     void ReadInput()
     {
+#if UNITY_EDITOR
+        if (ReplayHooks.Active) { thrust = ReplayHooks.Thrust; return; }   // a scripted regression replay (editor only)
+#endif
         Camera cam = Camera.main;
         float wpp = View25D.PlaneUnitsPerPixel;
 

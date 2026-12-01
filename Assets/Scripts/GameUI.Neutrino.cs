@@ -66,7 +66,7 @@ public partial class GameUI
         Show(hudNeutrinoRow, n > 0);
         if (n <= 0) return;
         hudNeutrinoLabel.text = "×" + n;
-        hudNeutrinoIcon.style.opacity = GhostFlicker(Time.unscaledTime, 1.3f);
+        hudNeutrinoIcon.style.opacity = GhostFlicker(GameTime.UnscaledTime, 1.3f);
     }
 
     // -------------------------------------------------------- level complete
@@ -117,7 +117,7 @@ public partial class GameUI
         float pop = 1f + 0.35f * (1f - k) * (1f - k);
         neutrinoAward.style.opacity = k;
         neutrinoAward.style.scale = new Scale(new Vector3(pop, pop, 1f));
-        neutrinoAwardIcon.style.opacity = GhostFlicker(Time.unscaledTime, 2.1f);
+        neutrinoAwardIcon.style.opacity = GhostFlicker(GameTime.UnscaledTime, 2.1f);
     }
 
     // -------------------------------------------------------- upgrade screen
@@ -148,7 +148,7 @@ public partial class GameUI
         neutrinoCounterPop = Mathf.MoveTowards(neutrinoCounterPop, 0f, dt / 0.35f);
         float s = 1f + 0.3f * neutrinoCounterPop * neutrinoCounterPop;
         neutrinoCounterIcon.style.scale = new Scale(new Vector3(s, s, 1f));
-        neutrinoCounterIcon.style.opacity = n > 0 ? GhostFlicker(Time.unscaledTime, 0.4f) : 0.25f;
+        neutrinoCounterIcon.style.opacity = n > 0 ? GhostFlicker(GameTime.UnscaledTime, 0.4f) : 0.25f;
     }
 
     /// <summary>A locked petal was clicked: spend a neutrino on it, if there is one to spend.</summary>
@@ -201,7 +201,7 @@ public partial class GameUI
             float m = EaseInOut(f);
             if (f < 1f)
             {
-                float flick = GhostFlicker(Time.unscaledTime * 3f, i + 0.5f);
+                float flick = GhostFlicker(GameTime.UnscaledTime * 3f, i + 0.5f);
                 PlaceAt(u.head, UnlockPath(u, m), 70f);
                 float hs = 0.8f + 0.25f * Mathf.Sin(f * Mathf.PI);
                 u.head.style.scale = new Scale(new Vector3(hs, hs, 1f));

@@ -98,7 +98,7 @@ public partial class GameUI
         if (filled < g.lastFilled) { DropFlyers(g); }   // a new level (or retry): start clean
         g.lastFilled = filled;
         int shown = Mathf.Max(0, filled - g.inFlight);
-        float ut = Time.unscaledTime;
+        float ut = GameTime.UnscaledTime;
         for (int i = 0; i < g.slots.Count; i++)
         {
             var s = g.slots[i];

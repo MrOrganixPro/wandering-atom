@@ -71,10 +71,10 @@ public partial class GameUI
         float cd = gm.AbilityCooldown01;
         if (ready && !abilityWasReady && cd <= 0f) abilityReadyPop = 1f;   // ready again: a little pop
         abilityWasReady = ready;
-        abilityReadyPop = Mathf.MoveTowards(abilityReadyPop, 0f, Time.unscaledDeltaTime / 0.35f);
+        abilityReadyPop = Mathf.MoveTowards(abilityReadyPop, 0f, GameTime.UnscaledDeltaTime / 0.35f);
 
         abilityShade.style.height = Length.Percent(cd * 100f);
-        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f);
+        float pulse = 0.5f + 0.5f * Mathf.Sin(GameTime.UnscaledTime * 6f);
         Color border = aiming ? Color.Lerp(c, Color.white, pulse * 0.6f) : ready ? c : WithAlpha(Color.white, 0.25f);
         Border(abilityButton, aiming ? 3.5f : 2.5f, border);
         abilityButton.style.backgroundColor = aiming ? WithAlpha(c, 0.3f) : ready ? WithAlpha(c, 0.14f) : WithAlpha(Panel, 0.6f);

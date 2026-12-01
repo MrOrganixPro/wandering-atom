@@ -181,7 +181,7 @@ public partial class GameManager
             bgGradient.position = new Vector3(c.x, c.y, z);
             bgGradient.localScale = new Vector3(h.x * 2f + 8f, h.y * 2f + 8f, 1f);
         }
-        float t = Time.unscaledTime;
+        float t = GameTime.UnscaledTime;
         UpdateLattice(t);
         UpdateFoam(udt);
         UpdateMotes(udt);

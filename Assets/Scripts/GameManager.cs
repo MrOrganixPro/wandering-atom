@@ -1866,7 +1866,7 @@ public partial class GameManager : MonoBehaviour
 
     void Update()
     {
-        float udt = Time.unscaledDeltaTime;
+        float udt = GameTime.UnscaledDeltaTime;
         stateTime += udt;
         var kb = Keyboard.current;
 
@@ -1894,7 +1894,11 @@ public partial class GameManager : MonoBehaviour
                 UpdateNeutrinoPickup(Time.deltaTime);
                 CheckEnergyLevels();
                 UpdateTraits(Time.deltaTime);
-                if (kb != null && kb.spaceKey.wasPressedThisFrame && Ability != AbilityKind.None
+                bool abilityKey = kb != null && kb.spaceKey.wasPressedThisFrame;
+#if UNITY_EDITOR
+                if (ReplayHooks.Active) abilityKey = ReplayHooks.AbilityPress;   // a scripted regression replay (editor only)
+#endif
+                if (abilityKey && Ability != AbilityKind.None
                     && Time.frameCount != teachEndFrame && !teaching)
                     ToggleAbilityAim();
                 if (character != Character.Challenger)
@@ -1954,7 +1958,7 @@ public partial class GameManager : MonoBehaviour
 
     void LateUpdate()
     {
-        float udt = Time.unscaledDeltaTime;
+        float udt = GameTime.UnscaledDeltaTime;
         UpdateCamera(udt);
         UpdateBackground(udt);
     }

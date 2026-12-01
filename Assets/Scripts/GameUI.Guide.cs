@@ -55,7 +55,7 @@ public partial class GameUI
     void UpdateGuide(GameManager.State st)
     {
         if (guideTrails[0] == null) return;
-        float dt = Time.unscaledDeltaTime;
+        float dt = GameTime.UnscaledDeltaTime;
         var cam = Camera.main;
         PendulumController pc = gm.Pendulum;
         bool canShow = st == GameManager.State.Playing && !gm.Teaching && !gm.AbilityAiming
@@ -100,8 +100,8 @@ public partial class GameUI
             t.root.style.opacity = t.alpha;
 
             // The shine: a bright pulse runs outward along the chevrons (the trails take turns).
-            float clock = Mathf.Repeat(Time.unscaledTime + i * GuideShineEvery / 3f, GuideShineEvery);
-            float idle = 0.55f + 0.15f * Mathf.Sin(Time.unscaledTime * 3f + i);
+            float clock = Mathf.Repeat(GameTime.UnscaledTime + i * GuideShineEvery / 3f, GuideShineEvery);
+            float idle = 0.55f + 0.15f * Mathf.Sin(GameTime.UnscaledTime * 3f + i);
             for (int k = 0; k < GuideChevrons; k++)
             {
                 float u = (clock - k * 0.12f) / (GuideShineTime * 0.6f);

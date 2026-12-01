@@ -171,7 +171,7 @@ public partial class GameUI
     void UpdateLesson(GameManager.State st)
     {
         if (lessonScreen == null) return;
-        float dt = Time.unscaledDeltaTime;
+        float dt = GameTime.UnscaledDeltaTime;
         bool on = gm.Teaching && st == GameManager.State.Playing;
         if (on && (!lessonOn || lessonShownVersion != gm.LessonVersion))
         {
@@ -210,7 +210,7 @@ public partial class GameUI
             lessonLines[i].style.opacity = a * e;
         }
         float hint = Mathf.Clamp01((lessonClock - LessonAllShown) / 0.4f);
-        lessonContinue.style.opacity = e * hint * (0.45f + 0.25f * Mathf.Sin(Time.unscaledTime * 3f));
+        lessonContinue.style.opacity = e * hint * (0.45f + 0.25f * Mathf.Sin(GameTime.UnscaledTime * 3f));
     }
 
     // ----------------------------------------------------- level intro + HUD

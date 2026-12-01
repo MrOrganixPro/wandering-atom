@@ -310,7 +310,7 @@ public partial class GameUI : MonoBehaviour
 
     static Color WithAlpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
 
-    static float Blink => 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 4f);
+    static float Blink => 0.55f + 0.45f * Mathf.Sin(GameTime.UnscaledTime * 4f);
 
     /// <summary>A keyboard key drawn as a little keycap.</summary>
     static VisualElement Keycap(VisualElement parent, string key, float size = 26f, Color? color = null)
@@ -456,7 +456,7 @@ public partial class GameUI : MonoBehaviour
 
     void UpdateButtons()
     {
-        float dt = Time.unscaledDeltaTime;
+        float dt = GameTime.UnscaledDeltaTime;
         foreach (var b in buttons)
         {
             if (b.root.resolvedStyle.display == DisplayStyle.None) { b.hover = false; b.hoverAmt = 0f; continue; }
@@ -532,7 +532,7 @@ public partial class GameUI : MonoBehaviour
     /// </summary>
     static void ButtonHex(MenuButton b, float w, float h)
     {
-        float t = Time.unscaledTime, c = h * 0.4f, m = 1f;   // m: keeps the stroke inside the box
+        float t = GameTime.UnscaledTime, c = h * 0.4f, m = 1f;   // m: keeps the stroke inside the box
         float A(int i) => 0.5f + 0.5f * Mathf.Sin(t * (0.7f + 0.13f * i) + i * 1.9f + b.seed);
         float B(int i) => 0.5f + 0.5f * Mathf.Sin(t * (0.55f + 0.11f * i) + i * 3.1f + b.seed * 1.7f);
         b.hex[0] = new Vector2(c + (A(0) * 2f - 1f) * HexDrift, m + B(0) * HexDrift * 0.7f);
@@ -1008,7 +1008,7 @@ public partial class GameUI : MonoBehaviour
             if (gained && noble && pc != null)   // shell completed: celebrate the noble gas
                 FloatText(pc.PivotPosition + Vector2.up * 1.2f, elementName.text.ToUpperInvariant(), Pickup.Gold, 26f);
         }
-        elementPop = Mathf.MoveTowards(elementPop, 0f, Time.unscaledDeltaTime * 4f);
+        elementPop = Mathf.MoveTowards(elementPop, 0f, GameTime.UnscaledDeltaTime * 4f);
         float s = 1f + 0.25f * elementPop * elementPop;
         elementTile.style.scale = new Scale(new Vector3(s, s, 1f));
     }
@@ -1077,7 +1077,7 @@ public partial class GameUI : MonoBehaviour
         for (int i = floaters.Count - 1; i >= 0; i--)
         {
             var f = floaters[i];
-            f.age += Time.unscaledDeltaTime;
+            f.age += GameTime.UnscaledDeltaTime;
             if (f.age >= FloatLife || gm.CurrentState == GameManager.State.Title)
             {
                 f.label.RemoveFromHierarchy();
@@ -1101,7 +1101,7 @@ public partial class GameUI : MonoBehaviour
         UpdateAbilityButton(st);
         UpdateGuide(st);
 
-        float gdt = Time.unscaledDeltaTime;
+        float gdt = GameTime.UnscaledDeltaTime;
         UpdateGoalFlyers(gdt);
         UpdateGoalPips(starGoal, gm.StarsNeeded, gm.StarsCollected, gdt);
         // Quanta unlocked this level pulse until collected (for the first few seconds).
@@ -1127,7 +1127,7 @@ public partial class GameUI : MonoBehaviour
         if (gm.Level == 1 && gm.LevelTime < 0.1f && st == GameManager.State.Playing) controlsHintDone = false;   // a fresh run
         if (pc != null && pc.Speed > 0.05f * pc.MaxSpeed && gm.LevelTime > 0.2f) controlsHintDone = true;
         bool on = st == GameManager.State.Playing && gm.Level == 1 && !controlsHintDone && !gm.Teaching;
-        controlsHintFade = Mathf.MoveTowards(controlsHintFade, on ? 1f : 0f, Time.unscaledDeltaTime / (on ? 0.4f : 0.3f));
+        controlsHintFade = Mathf.MoveTowards(controlsHintFade, on ? 1f : 0f, GameTime.UnscaledDeltaTime / (on ? 0.4f : 0.3f));
         Show(controlsHint, controlsHintFade > 0f);
         controlsHint.style.opacity = controlsHintFade;
     }
