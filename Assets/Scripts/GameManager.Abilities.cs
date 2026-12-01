@@ -84,6 +84,7 @@ public partial class GameManager
     public void ToggleAbilityAim()
     {
         if (abilityAiming) { EndAbilityAim(); Sfx.Play("tick", 0.5f); return; }
+        if (pendulum != null && pendulum.BreachBusy) return;   // breaking into the next sector
         if (!AbilityReady) { Sfx.Play("full", 0.5f); return; }
         abilityAiming = true;
         aimStartFrame = Time.frameCount;

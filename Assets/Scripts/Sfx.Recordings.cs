@@ -172,6 +172,11 @@ public static partial class Sfx
         new Tuning { key = "overcharge", peak = 0.55f, highCut = 11000f, room = 0.25f, maxLength = 1f },
         // START on the selection screen: the click, in key, ending with the 1.3 s transition.
         new Tuning { key = "startPick", peak = 0.55f, highCut = 12000f, room = 0.3f, maxLength = 1.4f, toKey = true },
+        // Breaking into the next sector: the glass, with a deep punch under the hit.
+        new Tuning { key = "breachGlass", peak = 0.8f, highCut = 15000f, room = 0.3f, sub = 0.35f, tail = 0.8f },
+        // A failed breach bouncing back: the "wrong answer" sound, sped up (a fifth higher, 1.5x as
+        // fast) and in key; its silent end cut off.
+        new Tuning { key = "breachBounce", peak = 0.6f, highCut = 14000f, room = 0.2f, pitch = 7f, toKey = true, maxLength = 0.6f, tail = 0.3f },
     };
 
     /// <summary>
@@ -240,7 +245,7 @@ public static partial class Sfx
 
         float keyCents = 0f;
         string notes = "";
-        if (tu.toKey) keyCents = KeyShift(src, ch, start, rate, out notes);
+        if (tu.toKey) keyCents = KeyShift(src, ch, start, rate, tu.pitch, out notes);   // (into key after its own shift)
         float cents = keyCents + tu.pitch * 100f;
         float ratio = Mathf.Pow(2f, cents / 1200f);   // > 1: higher (and shorter)
 
@@ -327,7 +332,7 @@ public static partial class Sfx
     /// loud, clearly tonal moments, then picks the shift (within 2.5 semitones, smaller preferred)
     /// that puts them closest to D minor notes, weighted by loudness. 0 if it has no clear notes.
     /// </summary>
-    static float KeyShift(float[] src, int ch, int start, int rate, out string notes)
+    static float KeyShift(float[] src, int ch, int start, int rate, float transpose, out string notes)
     {
         notes = "";
         int frames = src.Length / ch;
@@ -365,7 +370,7 @@ public static partial class Sfx
             if (e < loudest * 0.08f) continue;
             float hz = PitchAt(mono, at, rate, out float clarity);
             if (hz <= 0f || clarity < 0.8f) continue;
-            float midi = 69f + 12f * Mathf.Log(hz / 440f, 2f);
+            float midi = 69f + 12f * Mathf.Log(hz / 440f, 2f) + transpose;   // where 'pitch' will put it
             found.Add((midi, Mathf.Sqrt(e) * clarity));
             int rounded = Mathf.RoundToInt(midi);
             if (rounded != lastNote && named.Length < 120)

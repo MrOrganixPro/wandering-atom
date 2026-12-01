@@ -41,8 +41,17 @@ public partial class GameManager
         go.transform.position = pos;
         var p = go.AddComponent<Pickup>();
         p.Init(kind, OnPickupCollected);
+        // The Mutated rares: now and then a quantum or an electron comes out mutated.
+        if ((kind == PickupKind.Coin && upgMutatedQuanta > 0) || (kind == PickupKind.Orb && upgMutatedElectrons > 0))
+            if (Random.value < MutationChance) p.MarkMutated(kind == PickupKind.Coin ? 1.5f : 1.2f);
         return p;
     }
+
+    /// <summary>Mutated Quantum / Electron: the chance each quantum / electron comes out mutated.</summary>
+    const float MutationChance = 0.1f;
+    /// <summary>The mutated ones' radioactive green.</summary>
+    public static readonly Color MutantGreen = new Color(0.55f, 1f, 0.35f);
+
 
     /// <summary>A collectible electron left where something was destroyed (Lab Electroplating).</summary>
     void DropElectron(Vector2 at)

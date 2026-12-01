@@ -36,6 +36,21 @@ public static class View25D
         return new Vector3(c.x + (xy.x - c.x) * s, c.y + (xy.y - c.y) * s, z);
     }
 
+    /// <summary>
+    /// Where to put something at depth z so it shows exactly where the 3D point 'p' does (on the
+    /// camera's ray through it). For p on the plane (p.z = 0) this is AtDepth.
+    /// </summary>
+    public static Vector3 AlongRay(Vector3 p, float z)
+    {
+        Camera cam = C;
+        if (cam == null || cam.orthographic) return new Vector3(p.x, p.y, z);
+        Vector3 c = cam.transform.position;
+        float dz = p.z - c.z;
+        if (Mathf.Abs(dz) < 1e-3f) return new Vector3(p.x, p.y, z);
+        float s = (z - c.z) / dz;
+        return new Vector3(c.x + (p.x - c.x) * s, c.y + (p.y - c.y) * s, z);
+    }
+
     /// <summary>The play-plane point under a screen position.</summary>
     public static Vector2 ScreenToPlane(Vector2 screen)
     {

@@ -83,7 +83,7 @@ public partial class GameUI
         abilityButton.style.scale = new Scale(new Vector3(s, s, 1f));
 
         if (aiming)
-            abilityHint.text = Loc.T("CLICK TO USE  ·  RIGHT CLICK TO CANCEL", "KULLANMAK İÇİN TIKLA  ·  İPTAL İÇİN SAĞ TIK");
+            abilityHint.text = Loc.T("CLICK TO USE  ·  RIGHT CLICK TO CANCEL", "KULLANMAK İÇİN TIKLA  ·  İPTAL İÇİN SAĞ TIKLA");
         else if (!gm.AbilityHasElectron)
             abilityHint.text = Loc.T("NO ELECTRON", "ELEKTRON YOK");
         else abilityHint.text = "";

@@ -68,7 +68,7 @@ public partial class GameUI
                 AddLessonLine(Loc.T("PHOTON", "FOTON"), 48, true, c, 6).style.marginBottom = 34;
                 AddLessonLine(Loc.T("A particle of light.", "Bir ışık parçacığı."), 30, false, StoryInk, 0);
                 string n = Hi(gm.StarsNeeded.ToString(), c);
-                AddLessonLine(Loc.T("Collect " + n + " to finish the level.", "Bölümü bitirmek için " + n + " tane topla."), 30, false, StoryInk, 0);
+                AddLessonLine(Loc.T("Collect " + n + ", then tap your atom to go on.", n + " tane topla, sonra devam etmek için atomuna dokun."), 30, false, StoryInk, 0);
                 break;
             }
             case GameManager.LessonKind.Electron:
@@ -87,11 +87,11 @@ public partial class GameUI
                 AddLessonIcon(PickupKind.Coin);
                 AddLessonLine(Loc.T("QUANTUM", "KUANTUM"), 48, true, c, 6).style.marginBottom = 34;
                 AddLessonLine(Loc.T("A packet of energy.", "Bir enerji paketi."), 30, false, StoryInk, 0);
-                string up = Hi(Loc.T("upgrades", "geliştirmelere"), c);
-                AddLessonLine(Loc.T("Spend quanta on " + up + " after the level.", "Bölümden sonra kuantaları " + up + " harca."), 30, false, StoryInk, 0).style.marginBottom = 34;
-                string more = Hi(Loc.T("+1 quantum", "+1 kuanta"), c);
-                AddLessonLine(Loc.T("Fill an energy level with electrons: " + more + " every level.",
-                                    "Bir enerji seviyesini elektronla doldur: her bölümde " + more + "."), 30, true, c, 0);
+                string up = Hi(Loc.T("upgrades", "güçlendirmelere"), c);
+                AddLessonLine(Loc.T("Spend quanta on " + up + " after the sector.", "Sektörden sonra kuantaları " + up + " harca."), 30, false, StoryInk, 0).style.marginBottom = 34;
+                string more = Hi(Loc.T("+1 quantum", "+1 kuantum"), c);
+                AddLessonLine(Loc.T("Fill an energy level with electrons: " + more + " every sector.",
+                                    "Bir enerji seviyesini elektronla doldur: her sektörde " + more + "."), 30, true, c, 0);
                 break;
             }
             case GameManager.LessonKind.Noble:
@@ -102,7 +102,7 @@ public partial class GameUI
                 AddLessonLine(Loc.T("A full shell: your bonds " + unbreak + ".", "Tam kabuk: bağların " + unbreak + "."), 30, false, StoryInk, 0);
                 AddLessonLine(Loc.T("Ionizing particles and dust bounce off.", "İyonlaştırıcı parçacıklar ve toz sekip gider."), 30, false, StoryInk, 0).style.marginBottom = 34;
                 AddLessonLine(Loc.T("Positrons and black holes still take electrons.", "Pozitronlar ve kara delikler yine elektron alır."), 30, true, Danger, 0);
-                AddLessonLine(Loc.T("Gain or lose an electron and it's over.", "Bir elektron al ya da ver, biter."), 30, true, Danger, 0);
+                AddLessonLine(Loc.T("Gain or lose an electron and it's over.", "Bir elektron kazanır ya da kaybedersen biter."), 30, true, Danger, 0);
                 break;
             }
             case GameManager.LessonKind.Halogen:
@@ -128,11 +128,11 @@ public partial class GameUI
             }
             default:
             {
-                string q = Hi(Loc.T("+1 quantum", "+1 kuanta"), Pickup.CoinColor);
+                string q = Hi(Loc.T("+1 quantum", "+1 kuantum"), Pickup.CoinColor);
                 AddLessonLine(Loc.T("ENERGY LEVEL COMPLETE", "ENERJİ SEVİYESİ TAMAMLANDI"), 48, true, Pickup.CoinColor, 6).style.marginBottom = 34;
-                AddLessonLine(Loc.T(q + " every level.", "Her seviyede " + q + "."), 30, false, StoryInk, 0).style.marginBottom = 34;
-                AddLessonLine(Loc.T("A fuller atom pulls harder.", "Dolu atom daha güçlü çeker."), 30, true, Danger, 0);
-                AddLessonLine(Loc.T("More particles will come.", "Daha çok parçacık gelir."), 30, true, Danger, 0);
+                AddLessonLine(Loc.T(q + " every sector.", "Her sektörde " + q + "."), 30, false, StoryInk, 0).style.marginBottom = 34;
+                AddLessonLine(Loc.T("A fuller atom pulls harder.", "Daha dolu bir atom daha güçlü çeker."), 30, true, Danger, 0);
+                AddLessonLine(Loc.T("More particles will come.", "Daha fazla parçacık gelecek."), 30, true, Danger, 0);
                 break;
             }
         }
@@ -246,7 +246,7 @@ public partial class GameUI
             float sc = isNew && shown ? 1f + 0.8f * (1f - k) * (1f - k) + 0.08f * Mathf.Sin(t * 9f) : 1f;
             introQuanta.items[i].style.scale = new Scale(new Vector3(sc, sc, 1f));
         }
-        introQuantaLabel.text = shown ? (fresh == 1 ? Loc.T("+1 QUANTUM", "+1 KUANTA") : Loc.T("+" + fresh + " QUANTA", "+" + fresh + " KUANTA")) : "";
+        introQuantaLabel.text = shown ? (fresh == 1 ? Loc.T("+1 QUANTUM", "+1 KUANTUM") : Loc.T("+" + fresh + " QUANTA", "+" + fresh + " KUANTA")) : "";
         float ls = 1f + 0.4f * (1f - k) * (1f - k);
         introQuantaLabel.style.scale = new Scale(new Vector3(ls, ls, 1f));
         if (shown && !introQuantaSoundDone)

@@ -17,6 +17,12 @@ public partial class GameUI
     {
         None,
         Heartbeat,   // the Stability icons: the nucleus in the middle beats, lub-dub
+        NewSlot,     // Max Stability: an empty stability slot (hollow core, a "+") pops open
+        Divide,      // Electron Shower: the electron swells and divides in two, they spring apart and back ("x2")
+        Dissolve,    // Clean Vacuum: the dust grain crumbles to specks, the slash sweeps across, it ghosts back
+        Merge,       // Concentrated Light: two photons slide in and merge into one with a flash ("1/2")
+        Glint,       // Neutrino Flux: the neutrino glints and turns once ("x5")
+        Mutate,      // the Mutated rares: flickers green twice, swells in a green burst, settles
         Spin,        // the turning-arrow icons: one full turn the way the arrow points, flung fast and slowing
         Glow,        // Photoelectric, Excited: lights up and swells a little
         Shine,       // Noble Atom: a gleam sweeps across the sphere
@@ -48,8 +54,15 @@ public partial class GameUI
     {
         switch (u)
         {
+            case GameManager.UpgradeType.MaxHealth: return IconAnim.NewSlot;
+            case GameManager.UpgradeType.ElectronShower: return IconAnim.Divide;
+            case GameManager.UpgradeType.CleanVacuum: return IconAnim.Dissolve;
+            case GameManager.UpgradeType.ConcentratedLight: return IconAnim.Merge;
+            case GameManager.UpgradeType.NeutrinoFlux: return IconAnim.Glint;
+            case GameManager.UpgradeType.MutatedQuantum:
+            case GameManager.UpgradeType.MutatedElectron: return IconAnim.Mutate;
+            case GameManager.UpgradeType.StableField:
             case GameManager.UpgradeType.Heal:
-            case GameManager.UpgradeType.MaxHealth:
             case GameManager.UpgradeType.Regeneration:
             case GameManager.UpgradeType.Resonance: return IconAnim.Heartbeat;
             case GameManager.UpgradeType.CoinRecycler:
@@ -104,6 +117,12 @@ public partial class GameUI
         switch (a)
         {
             case IconAnim.Heartbeat: return 0.75f;
+            case IconAnim.NewSlot: return 0.7f;
+            case IconAnim.Divide: return 0.9f;
+            case IconAnim.Dissolve: return 1.0f;
+            case IconAnim.Merge: return 0.8f;
+            case IconAnim.Glint: return 0.9f;
+            case IconAnim.Mutate: return 1.0f;
             case IconAnim.Spin: return 0.85f;
             case IconAnim.Glow: return 0.9f;
             case IconAnim.Shine: return 0.8f;
@@ -141,6 +160,13 @@ public partial class GameUI
         {
             case GameManager.UpgradeType.PickupRange: return "orb";      // what picking things up sounds like
             case GameManager.UpgradeType.Repel: volume = 0.55f; return "repel";
+            case GameManager.UpgradeType.ElectronShower: volume = 0.5f; return "electronShower";   // two pickups, the second higher
+            case GameManager.UpgradeType.CleanVacuum: volume = 0.5f; return "whoosh";              // as the slash sweeps (AnimCue)
+            case GameManager.UpgradeType.ConcentratedLight: volume = 0.5f; return "star";          // as they merge (AnimCue)
+            case GameManager.UpgradeType.NeutrinoFlux: volume = 0.6f; return "neutrinoLand";
+            case GameManager.UpgradeType.MutatedQuantum:
+            case GameManager.UpgradeType.MutatedElectron: volume = 0.55f; return "mutate";
+            case GameManager.UpgradeType.StableField:
             case GameManager.UpgradeType.Heal:
             case GameManager.UpgradeType.MaxHealth:
             case GameManager.UpgradeType.Regeneration:
@@ -149,6 +175,7 @@ public partial class GameUI
             case GameManager.UpgradeType.AngularMomentum: volume = 0.45f; return "whirr"; // spun up, winding down
             case GameManager.UpgradeType.Challenger: volume = 0.5f; return "ionWhirl";    // its three particles racing round
             case GameManager.UpgradeType.AlkaliReload: volume = 0.5f; return "clockTicks"; // ticks with the hand, a ding as it stops
+            case GameManager.UpgradeType.BallSize:   // (bigger electrons: grown like a reach)
             case GameManager.UpgradeType.TurretRange:
             case GameManager.UpgradeType.HopRange:
             case GameManager.UpgradeType.AlkaliBlast:
@@ -160,7 +187,6 @@ public partial class GameUI
             case GameManager.UpgradeType.Insight: volume = 0.5f; return "shimmer";       // lighting up
             case GameManager.UpgradeType.Orbital:
             case GameManager.UpgradeType.BallArmor: volume = 0.55f; return "clickOpen";   // a click apart (then "clickLock": see AnimCue)
-            case GameManager.UpgradeType.BallSize: volume = 0.5f; return "electronSplit"; // apart (then "electronMerge": see AnimCue)
             case GameManager.UpgradeType.Speed:
             case GameManager.UpgradeType.AlkaliRange:
             case GameManager.UpgradeType.HalogenPull: volume = 0.5f; return "whoosh";     // (again on the way back / the 2nd yank: AnimCue)
@@ -180,8 +206,7 @@ public partial class GameUI
 
     /// <summary>
     /// A second sound later in an upgrade's animation (none for most): New Orbital and Electron
-    /// Binding lock back together with "clickLock", Electron Size peaks with "electronMerge", each
-    /// at the moment its own animation does.
+    /// Binding lock back together with "clickLock", each at the moment its own animation does.
     /// </summary>
     static void AnimCue(GameManager.UpgradeType u, IconStage st)
     {
@@ -190,7 +215,14 @@ public partial class GameUI
         {
             case GameManager.UpgradeType.Orbital: at = 0.78f * AnimLength(IconAnim.Split); break;   // the slots merge
             case GameManager.UpgradeType.BallArmor: at = 0.86f * AnimLength(IconAnim.Bind); break;  // the pair folds in
-            case GameManager.UpgradeType.BallSize: at = 0.54f * GrowEnd * AnimLength(IconAnim.Grow); break;   // it peaks past full size (the overshoot's top)
+            case GameManager.UpgradeType.CleanVacuum:
+                st.cues = new[] { DissolveSlash * AnimLength(IconAnim.Dissolve) };
+                st.soundOnCue = true;
+                return;
+            case GameManager.UpgradeType.ConcentratedLight:
+                st.cues = new[] { MergeAt * AnimLength(IconAnim.Merge) };
+                st.soundOnCue = true;
+                return;
             case GameManager.UpgradeType.Speed:
                 st.cues = new[] { 0.42f * AnimLength(IconAnim.Dash) };   // coming back in from the left
                 return;                                                   // (the same whoosh)
@@ -206,9 +238,28 @@ public partial class GameUI
             default: return;
         }
         st.cues = new[] { at };
-        bool latch = u == GameManager.UpgradeType.Orbital || u == GameManager.UpgradeType.BallArmor;
-        st.cueSound = latch ? "clickLock" : "electronMerge";
-        st.cueVolume = latch ? 0.6f : 0.5f;
+        st.cueSound = "clickLock";
+        st.cueVolume = 0.6f;
+    }
+
+    const float NewSlotCoreAlpha = 0.16f;   // Max Stability: how faint its empty middle is
+    const float DivideApart = 26f;          // Electron Shower: how far the two halves spring apart (px)
+    const int DissolveSpecks = 7;           // Clean Vacuum: specks the grain crumbles into
+    const float DissolveSlash = 0.32f;      // ...and when the slash sweeps back in (fraction of the animation)
+    const float MergeAt = 0.45f;            // Concentrated Light: when the two photons become one (fraction)
+    const float MergeFrom = 34f;            // ...and how far apart they start (px)
+
+    /// <summary>A label on the icon's shoulder ("+", "x2"...): stays when the animation rests.</summary>
+    static void AddTag(IconStage st, string text, float size)
+    {
+        var l = Text(st.root, text, size, true, st.color);
+        l.style.position = Position.Absolute;
+        l.style.width = StageSize * 0.5f;
+        l.style.height = StageSize * 0.4f;
+        l.style.right = -StageSize * 0.12f;
+        l.style.top = -StageSize * 0.08f;
+        l.style.unityTextAlign = TextAnchor.MiddleCenter;
+        st.tag = l;
     }
 
     const float DashReach = 70f;          // Speed: how far out it runs (px from the center, either side)
@@ -267,6 +318,7 @@ public partial class GameUI
         public VisualElement root;        // StageSize square; the layers sit inside it
         public VisualElement icon;        // the upgrade's icon (or the part of it that stays put)
         public VisualElement core, glow, streak;
+        public Label tag;                 // a label on its shoulder ("+", "x2", "1/2"...): always shown
         public VisualElement[] extra;     // more moving parts (ghosts, sparks, slots, electrons...)
         public VisualElement[] bonds;     // Electron Binding's two bonds; Conductive's arc pieces
         public Color color;
@@ -294,6 +346,70 @@ public partial class GameUI
             case IconAnim.Heartbeat:
                 st.icon = Layer(st.root, ProcSprites.StabilityRing, StageSize, StageSize, color);
                 st.core = Layer(st.root, ProcSprites.StabilityCore, StageSize, StageSize, color);
+                if (u == GameManager.UpgradeType.StableField) AddTag(st, "\u00d74", StageSize * 0.3f);   // Stable Field: x4
+                break;
+            case IconAnim.NewSlot:
+            {
+                // The ring with nothing in it (like an empty slot in the HUD), and a "+" on its shoulder.
+                st.icon = Layer(st.root, ProcSprites.StabilityRing, StageSize, StageSize, color);
+                st.core = Layer(st.root, ProcSprites.StabilityCore, StageSize, StageSize, WithAlpha(color, NewSlotCoreAlpha));
+                AddTag(st, "+", StageSize * 0.42f);
+                break;
+            }
+            case IconAnim.Divide:
+            {
+                // The two it divides into (hidden at rest), then the electron itself and its "x2".
+                st.extra = new VisualElement[2];
+                for (int i = 0; i < 2; i++)
+                {
+                    st.extra[i] = Layer(st.root, IconFor(u), StageSize * 0.8f, StageSize * 0.8f, color);
+                    st.extra[i].style.opacity = 0f;
+                }
+                st.icon = Layer(st.root, IconFor(u), StageSize, StageSize, color);
+                AddTag(st, "\u00d72", StageSize * 0.3f);
+                break;
+            }
+            case IconAnim.Dissolve:
+            {
+                // The dust grain, the specks it crumbles into (hidden at rest), and the slash over it.
+                st.icon = Layer(st.root, IconFor(u), StageSize, StageSize, color);
+                st.extra = new VisualElement[DissolveSpecks];
+                for (int i = 0; i < DissolveSpecks; i++)
+                {
+                    st.extra[i] = Layer(st.root, ProcSprites.Ball, 7f, 7f, color);
+                    st.extra[i].style.opacity = 0f;
+                }
+                var slash = Layer(st.root, null, StageSize * 1.05f, 5f, Color.white);
+                slash.style.backgroundColor = Color.Lerp(color, Color.white, 0.3f);
+                Radius(slash, 2.5f);
+                slash.style.rotate = new Rotate(-38f);
+                st.core = slash;
+                break;
+            }
+            case IconAnim.Merge:
+            {
+                st.glow = Layer(st.root, ProcSprites.Glow, StageSize * 1.6f, StageSize * 1.6f, color);
+                st.glow.style.opacity = 0f;
+                st.extra = new VisualElement[2];
+                for (int i = 0; i < 2; i++)
+                {
+                    st.extra[i] = Layer(st.root, IconFor(u), StageSize * 0.75f, StageSize * 0.75f, color);
+                    st.extra[i].style.opacity = 0f;
+                }
+                st.icon = Layer(st.root, IconFor(u), StageSize, StageSize, color);
+                AddTag(st, "1/2", StageSize * 0.26f);
+                break;
+            }
+            case IconAnim.Glint:
+                st.icon = Layer(st.root, IconFor(u), StageSize, StageSize, color);
+                st.streak = Layer(st.root, ProcSprites.NeutrinoGlint, StageSize, StageSize, Color.white);
+                st.streak.style.opacity = 0f;
+                AddTag(st, "\u00d75", StageSize * 0.3f);
+                break;
+            case IconAnim.Mutate:
+                st.glow = Layer(st.root, ProcSprites.Glow, StageSize * 1.9f, StageSize * 1.9f, GameManager.MutantGreen);
+                st.glow.style.opacity = 0f;
+                st.icon = Layer(st.root, IconFor(u), StageSize, StageSize, color);
                 break;
             case IconAnim.Glow:
                 st.glow = Layer(st.root, ProcSprites.Glow, StageSize * 2f, StageSize * 2f, color);
@@ -641,11 +757,99 @@ public partial class GameUI
 
         switch (st.kind)
         {
+            case IconAnim.NewSlot:
+            {
+                // The empty slot opens: the ring pops out and settles, its hollow middle glimmers
+                // once, and the "+" springs up after it.
+                float open = Bump(st.t, 0f, 0.3f);
+                SetScale(st.icon, 1f + 0.22f * open);
+                SetScale(st.core, 0.85f + 0.15f * (1f - open));
+                st.core.style.unityBackgroundImageTintColor = WithAlpha(st.color, NewSlotCoreAlpha + 0.2f * Bump(st.t, 0.12f, 0.3f));
+                SetScale(st.tag, 1f + 0.6f * Bump(st.t, 0.12f, 0.28f));
+                break;
+            }
+            case IconAnim.Divide:
+            {
+                // Swells, divides: two spring apart (a little past, settling), hold, come back
+                // together and it's one again; then the "x2" springs up.
+                float swell = Bump(k, 0f, 0.3f);
+                float apart = BackOut(Mathf.InverseLerp(0.22f, 0.45f, k), 1.6f) * (1f - Smooth(Mathf.InverseLerp(0.65f, 0.85f, k)));
+                bool split = k > 0.22f && k < 0.85f;
+                SetScale(st.icon, 1f + 0.25f * swell + 0.12f * Bump(k, 0.83f, 0.17f));
+                st.icon.style.opacity = split ? 0f : 1f;
+                for (int i = 0; i < 2; i++)
+                {
+                    float side = i == 0 ? -1f : 1f;
+                    st.extra[i].style.translate = new Translate(side * DivideApart * apart, 0f);
+                    st.extra[i].style.opacity = split ? 1f : 0f;
+                }
+                SetScale(st.tag, 1f + 0.6f * Bump(k, 0.82f, 0.18f));
+                break;
+            }
+            case IconAnim.Dissolve:
+            {
+                // Crumbles to specks that drift off and fade; the slash pulls back and sweeps in
+                // again; the grain comes back as a ghost under it.
+                float gone = Smooth(Mathf.Clamp01(k / 0.3f)) * (1f - Smooth(Mathf.InverseLerp(0.6f, 0.85f, k)));
+                st.icon.style.opacity = 1f - gone;
+                SetScale(st.icon, 1f - 0.1f * gone);
+                for (int i = 0; i < st.extra.Length; i++)
+                {
+                    float a = (i * 137.5f + 20f) * Mathf.Deg2Rad;
+                    float f = Mathf.Clamp01((k - 0.04f * i) / 0.55f);
+                    float r = StageSize * (0.12f + 0.32f * f);
+                    st.extra[i].style.translate = new Translate(Mathf.Cos(a) * r, -Mathf.Sin(a) * r - 10f * f);
+                    st.extra[i].style.opacity = f > 0f && f < 1f ? (1f - f) : 0f;
+                }
+                float sweep = k < 0.15f ? 1f - Smooth(k / 0.15f)
+                            : Smooth(Mathf.InverseLerp(DissolveSlash, DissolveSlash + 0.22f, k));
+                st.core.style.scale = new Scale(new Vector3(Mathf.Max(0.001f, sweep), 1f, 1f));
+                break;
+            }
+            case IconAnim.Merge:
+            {
+                // Two photons slide in from the sides and become one, flashing; the "1/2" with it.
+                float slide = Smooth(Mathf.Clamp01(k / MergeAt));
+                bool merged = k >= MergeAt;
+                for (int i = 0; i < 2; i++)
+                {
+                    float side = i == 0 ? -1f : 1f;
+                    st.extra[i].style.translate = new Translate(side * MergeFrom * (1f - slide), 0f);
+                    st.extra[i].style.opacity = merged ? 0f : Mathf.Clamp01(k / 0.1f);
+                }
+                st.icon.style.opacity = merged ? 1f : 0f;
+                float flash = merged ? Bump(k, MergeAt, 0.35f) : 0f;
+                SetScale(st.icon, 1f + 0.25f * flash);
+                st.glow.style.opacity = 0.8f * flash;
+                SetScale(st.tag, 1f + 0.5f * flash);
+                break;
+            }
+            case IconAnim.Glint:
+            {
+                // Turns once, fast then slowing, and glints as it goes; the "x5" pulses.
+                st.icon.style.rotate = new Rotate(-360f * (1f - Mathf.Pow(1f - k, 3f)));
+                st.streak.style.opacity = Bump(k, 0.05f, 0.55f);
+                st.streak.style.rotate = new Rotate(-360f * (1f - Mathf.Pow(1f - k, 3f)));
+                SetScale(st.tag, 1f + 0.4f * Bump(k, 0.4f, 0.35f));
+                break;
+            }
+            case IconAnim.Mutate:
+            {
+                // Two green flickers, then it swells in a green burst and settles.
+                bool flick = (k > 0.08f && k < 0.16f) || (k > 0.24f && k < 0.32f);
+                st.icon.style.unityBackgroundImageTintColor = flick ? Color.Lerp(GameManager.MutantGreen, Color.white, 0.4f) : st.color;
+                float burst = Bump(k, 0.36f, 0.55f);
+                SetScale(st.icon, 1f + 0.3f * burst);
+                SetScale(st.glow, 0.7f + 0.6f * burst);
+                st.glow.style.opacity = (flick ? 0.5f : 0f) + 0.85f * burst;
+                break;
+            }
             case IconAnim.Heartbeat:
             {
                 // Lub-dub: a strong beat, a softer one right after, then calm.
                 float beat = Bump(st.t, 0f, 0.2f) * 0.3f + Bump(st.t, 0.24f, 0.22f) * 0.18f;
                 SetScale(st.core, 1f + beat);
+                if (st.tag != null) SetScale(st.tag, 1f + 1.6f * beat);   // (Stable Field's "x4" springs with the beat)
                 SetScale(st.icon, 1f + beat * 0.12f);   // the ring feels it a little
                 break;
             }
@@ -1175,6 +1379,9 @@ public partial class GameUI
             st.core.style.rotate = new Rotate(ProcSprites.ClockHourRest);    // ...and 2, as drawn
         }
         if (st.extra != null) foreach (var e in st.extra) e.style.opacity = 0f;
+        if (st.tag != null) SetScale(st.tag, 1f);
+        if (st.kind == IconAnim.Dissolve && st.core != null) st.core.style.scale = new Scale(Vector3.one);
+        if (st.kind == IconAnim.Mutate && st.icon != null) st.icon.style.unityBackgroundImageTintColor = st.color;
         if (st.bonds != null) foreach (var b in st.bonds) b.style.opacity = 0f;
         if ((st.kind == IconAnim.Flicker || st.kind == IconAnim.Arc || st.kind == IconAnim.Hops || st.kind == IconAnim.Pull
              || st.kind == IconAnim.Burst) && st.icon != null)

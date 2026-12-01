@@ -23,7 +23,7 @@ public partial class PendulumController
         podBody.transform.localScale = Vector3.one * coreRadius * 2.3f * tremble;
         podBody.transform.localRotation = Quaternion.Euler(0f, 0f, Time.time * 18f);
         podGlow.color = new Color(1f, Mathf.Lerp(0.85f, 0.4f, hitFlash), Mathf.Lerp(0.5f, 0.4f, hitFlash),
-            0.3f + 0.1f * Mathf.Sin(Time.time * 3f) + 0.4f * hitFlash);
+            0.24f + 0.08f * Mathf.Sin(Time.time * 3f) + 0.4f * hitFlash);
 
         float nobleShine = alive ? Mathf.Clamp01(NobleBond) : 0f;
         for (int s = 0; s < shellRings.Length; s++)
@@ -38,10 +38,6 @@ public partial class PendulumController
             }
             shellRings[s].color = c;
         }
-
-        grabHint.color = alive && dragSource == DragSource.None
-            ? new Color(1f, 0.85f, 0.5f, 0.1f + 0.08f * Mathf.Sin(Time.time * 4f))
-            : Color.clear;
 
         // Faint ring showing the thruster's extra pickup reach (Pickup Range upgrade).
         if (pickupBonus > 0f && alive)
@@ -103,8 +99,17 @@ public partial class PendulumController
             }
             Color g = c;
             g.a = 0.3f + 0.45f * speed01;
+            float glowSize = 2.5f + 0.8f * speed01;
+            if (b.mutated)
+            {
+                // Mutated: its glow is radioactive green, pulsing slowly (like the pickup it was).
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 2.2f + (b.GetHashCode() % 97) * 0.37f);
+                g = GameManager.MutantGreen;
+                g.a = 0.45f + 0.3f * pulse;
+                glowSize = 2.9f + 0.6f * pulse;
+            }
             b.glow.color = g;
-            b.glow.transform.localScale = Vector3.one * size * (2.5f + 0.8f * speed01);
+            b.glow.transform.localScale = Vector3.one * size * glowSize;
 
             // Bond to the core: a faint dotted strand in the shell's color that shimmers along its length.
             Color bond = Color.Lerp(c, Color.white, b.snapFlash * 0.7f);
@@ -122,7 +127,7 @@ public partial class PendulumController
                 Fade(b.body); Fade(b.glow); Fade(b.armor);
                 foreach (var l in b.links) Fade(l);
             }
-            bool trailOn = presence > 0.98f;
+            bool trailOn = presence > 0.98f && !OffThePlane;   // (not while flung off the plane: they'd smear across the view)
             if (b.trail.enabled != trailOn)
             {
                 b.trail.enabled = trailOn;

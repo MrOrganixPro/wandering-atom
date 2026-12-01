@@ -351,7 +351,7 @@ public partial class GameUI
         UpdateTitleO(t, ut);
 
         // The best level fades in, then the buttons slide in one after another.
-        titleBest.text = gm.BestLevel > 1 ? Loc.T("BEST  LEVEL  ", "EN YÜKSEK  SEVİYE  ") + gm.BestLevel : Loc.T("A NEW ATOM", "YENİ BİR ATOM");
+        titleBest.text = gm.BestLevel > 1 ? Loc.T("BEST  SECTOR  ", "EN İLERİ  SEKTÖR  ") + gm.BestLevel : Loc.T("A NEW ATOM", "YENİ BİR ATOM");
         titleBestRow.style.opacity = Mathf.Clamp01((t - 0.9f) / 0.4f);
         titleBestRow.style.translate = new Translate(0.6f * W * push, 0f);
         titleLangs.style.translate = new Translate(0.6f * W * push, 0f);   // everything on the right goes right

@@ -7,8 +7,11 @@ public partial class PendulumController
 {
     // ------------------------------------------------------------ gameplay api
 
-    /// <summary>Adds a ball to the innermost shell with room. Returns false if every shell is full.</summary>
-    public bool AddBall()
+    /// <summary>
+    /// Adds a ball to the innermost shell with room. Returns false if every shell is full.
+    /// 'mutated' (the Mutated Electron rare): its bonds are twice as strong as the others'.
+    /// </summary>
+    public bool AddBall(bool mutated = false)
     {
         if (!alive) return false;
         for (int s = 0; s < shellCapacities.Length; s++)
@@ -46,9 +49,24 @@ public partial class PendulumController
             Vector2 tan = new Vector2(-n.y, n.x) * dir;
             var ball = CreateBall(s, pivot + n * L, pivotVel + tan * SpinSpeedNow * Mathf.Deg2Rad * L);
             ParticleBursts.Burst(ball.pos, ShellColor(s), 14, 4f, 0.22f, 0.5f);
+            if (mutated) Mutate(ball);
             return true;
         }
         return false;
+    }
+
+    /// <summary>How much bigger a mutated electron looks (only a little: it still has to fit its orbital).</summary>
+    const float MutantScale = 1.2f;
+
+    float BodySize(Ball b) => BallWorldSize * (b.mutated ? MutantScale : 1f);
+
+    /// <summary>Mutated Electron: twice the hits (its bonds twice as strong), bigger, glowing green (see UpdateVisuals).</summary>
+    void Mutate(Ball b)
+    {
+        b.mutated = true;
+        b.hp = 2 * Mathf.Max(1, ballMaxHits);
+        b.body.transform.localScale = Vector3.one * BodySize(b);
+        ParticleBursts.Burst(b.pos, GameManager.MutantGreen, 16, 4.5f, 0.25f, 0.55f);
     }
 
     /// <summary>True if the thruster or any ball overlaps the circle (used for collecting pickups).</summary>

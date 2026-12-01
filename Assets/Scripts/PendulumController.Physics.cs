@@ -334,7 +334,7 @@ public partial class PendulumController
         int newMax = Mathf.Max(1, baseBallHits + extraBallHits);
         int gained = newMax - ballMaxHits;
         ballMaxHits = newMax;
-        if (gained > 0) foreach (var b in balls) b.hp += gained;   // existing balls get the armor too
+        if (gained > 0) foreach (var b in balls) b.hp += b.mutated ? 2 * gained : gained;   // existing balls get the armor too (mutated: twice)
     }
 
     /// <summary>
@@ -350,7 +350,7 @@ public partial class PendulumController
         float size = BallWorldSize;
         foreach (var b in balls)
         {
-            b.body.transform.localScale = Vector3.one * size;
+            b.body.transform.localScale = Vector3.one * BodySize(b);
             b.trail.widthMultiplier = size * 0.55f;
         }
     }

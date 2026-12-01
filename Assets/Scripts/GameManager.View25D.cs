@@ -16,7 +16,12 @@ public partial class GameManager
     public float cameraMaxLean = 6f;
     public float cameraLeanSmoothTime = 0.6f;
 
+    const float CoreLightIntensity = 1.2f;   // the nucleus's own light (a little under what makes it glare)
     float camDistance = 19f;
+    float camTravel, camTravelSpeed;   // the breach's view travel (world z, + = forward) and its speed (real time)
+
+    /// <summary>How far the camera rests from the play plane (it travels away from there in a breach).</summary>
+    public float CameraRestDistance => camDistance;
     Vector2 lean, leanVel;
     Light keyLight, coreLight;
     VolumeProfile postProfile;   // made in SetupView, freed in OnDestroy
@@ -59,7 +64,7 @@ public partial class GameManager
         coreLight.type = LightType.Point;
         coreLight.color = new Color(1f, 0.85f, 0.65f);
         coreLight.range = 4.5f;
-        coreLight.intensity = 1.5f;   // lights its electrons warmly without blowing the nucleus out to white
+        coreLight.intensity = CoreLightIntensity;   // lights its electrons warmly without blowing the nucleus out to white
         coreLight.shadows = LightShadows.None;
 
         // Post: bloom makes the emissive bodies and glows shine; a soft vignette frames the depth.
@@ -91,13 +96,21 @@ public partial class GameManager
             lean = Vector2.SmoothDamp(lean, want, ref leanVel, cameraLeanSmoothTime, Mathf.Infinity, udt);
         }
         if (coreLight != null && pendulum != null)
-            coreLight.transform.position = new Vector3(pendulum.PivotPosition.x, pendulum.PivotPosition.y, -1.3f);
+        {
+            // Rides with the atom when it lifts out of the plane, and burns brighter while it charges.
+            coreLight.transform.position = new Vector3(pendulum.PivotPosition.x, pendulum.PivotPosition.y, -1.3f + pendulum.BreachDepth);
+            coreLight.intensity = CoreLightIntensity + 1.6f * pendulum.BreachCharge;
+        }
+        // Breaking into the next sector: the view travels with the atom (PendulumController.Breach).
+        float travel = pendulum != null ? pendulum.ViewTravel : 0f;
+        camTravelSpeed = udt > 0f ? (travel - camTravel) / udt : 0f;
+        camTravel = travel;
         if (cam == null) return;
         shake = Mathf.MoveTowards(shake, 0f, udt * 2.5f);
         Vector2 off = shake > 0f ? Random.insideUnitCircle * shake * 0.35f : Vector2.zero;
         // On a sphere round the view center: looking at it from behind the motion.
         Vector3 dir = Quaternion.Euler(-lean.y, lean.x, 0f) * Vector3.forward;
         Vector3 look = new Vector3(viewCenter.x + off.x, viewCenter.y + off.y, 0f);
-        cam.transform.SetPositionAndRotation(look - dir * camDistance, Quaternion.LookRotation(dir, Vector3.up));
+        cam.transform.SetPositionAndRotation(look - dir * camDistance + Vector3.forward * camTravel, Quaternion.LookRotation(dir, Vector3.up));
     }
 }

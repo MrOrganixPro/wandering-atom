@@ -11,6 +11,7 @@ public enum PickupKind { Star, Orb, Coin, Heart, Neutrino }
 ///           sparks racing around its three orbits)
 ///   Heart - restores one health (rare)
 /// Collected by touching it with the core or any of its electrons.
+/// Mutated (the Mutated Quantum / Electron rares): bigger, in a slowly pulsing radioactive green glow.
 /// While off-screen, an icon sits on the screen edge pointing toward it and grows
 /// as the player gets closer, until the pickup itself comes into view.
 /// Runs after GameManager so the indicator uses this frame's camera position.
@@ -43,6 +44,25 @@ public class Pickup : MonoBehaviour
     bool popping;           // level ended: waiting to pop, then swelling, then gone
     float popTimer;
     Vector2 drift;          // pushed away when it can't be taken (orbitals full)
+    SpriteRenderer mutantGlow;
+
+    /// <summary>A mutated quantum (worth two) or electron (bonds twice as strong): see MarkMutated.</summary>
+    public bool Mutated { get; private set; }
+
+    /// <summary>
+    /// Mutates it: 'scale' times its size, and a radioactive green glow that pulses slowly, like
+    /// it's alive. (What it does differently is up to whoever collects it.)
+    /// </summary>
+    public void MarkMutated(float scale)
+    {
+        if (Mutated) return;
+        Mutated = true;
+        bodyScale *= scale;
+        radius *= scale;
+        glow.transform.localScale = Vector3.one * radius * 5.5f;
+        if (ring != null) ring.transform.localScale = Vector3.one * radius * 3f;
+        mutantGlow = Make("MutantGlow", ProcSprites.Glow, Color.clear, 14, radius * 7f);
+    }
     float fullWarnCooldown;
 
     public static Color ColorOf(PickupKind k)
@@ -257,6 +277,13 @@ public class Pickup : MonoBehaviour
                 break;
         }
         glow.color = new Color(color.r, color.g, color.b, 0.35f + 0.15f * Mathf.Sin(age * 3f));
+        if (mutantGlow != null)
+        {
+            float pulse = 0.5f + 0.5f * Mathf.Sin(age * 2.2f);   // slow, like breathing
+            Color g = GameManager.MutantGreen;
+            mutantGlow.color = new Color(g.r, g.g, g.b, 0.35f + 0.3f * pulse);
+            mutantGlow.transform.localScale = Vector3.one * radius * (6f + 1.5f * pulse);
+        }
         if (ring != null)
         {
             float k = Mathf.Repeat(age * 0.8f, 1f);

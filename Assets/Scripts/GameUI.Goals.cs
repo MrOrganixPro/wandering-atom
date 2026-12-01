@@ -7,6 +7,8 @@ using UnityEngine.UIElements;
 /// Each line stays one row (the pips shrink to fit, never wrap), grouped in fives. An empty
 /// slot is an outlined circle in the goal's color; a collected one is its glowing icon, which
 /// pops when it fills. A collected photon / quantum flies from the map to its slot first.
+/// A full line of photons shimmers (the atom is charged: tap it to go on); a failed breach
+/// shakes the line red at its empty slots.
 /// </summary>
 public partial class GameUI
 {
@@ -42,6 +44,38 @@ public partial class GameUI
     }
 
     GoalPips starGoal, quantaGoal;
+    float photonNudge;   // a failed breach: the photon line shakes (1 -> 0)
+
+    /// <summary>A breach failed for want of photons: the photon line shakes, its empty slots flash red.</summary>
+    public static void NudgePhotonGoal()
+    {
+        if (instance != null) instance.photonNudge = 1f;
+    }
+
+    /// <summary>The photon line after UpdateGoalPips: the charged shimmer, or the failed-breach shake.</summary>
+    void UpdatePhotonGoalState(GameManager.State st, float dt)
+    {
+        var g = starGoal;
+        photonNudge = Mathf.MoveTowards(photonNudge, 0f, dt / 0.7f);
+        float n = photonNudge * photonNudge;
+        g.row.style.translate = new Translate(Mathf.Sin(GameTime.UnscaledTime * 55f) * 7f * n, 0f);
+        bool charged = st == GameManager.State.Playing && gm.StarsNeeded > 0 && gm.StarsCollected >= gm.StarsNeeded && g.inFlight == 0;
+        float ut = GameTime.UnscaledTime;
+        for (int i = 0; i < g.slots.Count; i++)
+        {
+            var s = g.slots[i];
+            if (!s.on && n > 0f) s.ring.style.borderTopColor = s.ring.style.borderBottomColor = s.ring.style.borderLeftColor =
+                s.ring.style.borderRightColor = Color.Lerp(WithAlpha(g.color, 0.5f), new Color(1f, 0.3f, 0.3f, 1f), n);
+            else if (!s.on) s.ring.style.borderTopColor = s.ring.style.borderBottomColor = s.ring.style.borderLeftColor =
+                s.ring.style.borderRightColor = WithAlpha(g.color, 0.5f);
+            if (charged && s.pop <= 0f)
+            {
+                // A wave of light running along the full line.
+                float w = 0.5f + 0.5f * Mathf.Sin(ut * 5f - i * 0.7f);
+                s.glow.style.unityBackgroundImageTintColor = WithAlpha(g.color, 0.25f + 0.45f * w * w);
+            }
+        }
+    }
     readonly List<GoalFlyer> goalFlyers = new List<GoalFlyer>();
 
     GoalPips MakeGoalPips(VisualElement parent, Sprite sprite, Color color, float size)

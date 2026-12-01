@@ -71,7 +71,9 @@ public partial class GameManager : MonoBehaviour
         Excited,                                // character
         AngularMomentum, GroundState,           // normal (Extras)
         Photoelectric, Resonance,               // rare
-        AlkaliReload                            // normal, only with the Alkali Metal
+        AlkaliReload,                           // normal, only with the Alkali Metal
+        ElectronShower, CleanVacuum, ConcentratedLight, StableField, NeutrinoFlux,   // temporary (GameManager.Temporary)
+        MutatedQuantum, MutatedElectron         // rare
     }
 
     /// <summary>
@@ -277,6 +279,7 @@ public partial class GameManager : MonoBehaviour
     int upgInsight, upgCoinRecycler, upgHealthRecycler;   // rare, once per run
     int upgSpin, upgGroundState;                          // normal
     int upgPhotoelectric, upgResonance;                   // rare, once per run
+    int upgMutatedQuanta, upgMutatedElectrons;            // rare, once per run (see MutationChance)
     int coinRecycleProgress, heartRecycleProgress;        // orbs recycled toward the next coin / heart
     int rarePity, characterPity;                          // Lab Probability Amplitude: rolls missed in a row this run
     int levelCoins, pendingChoices, choiceIndex, choiceTotal, refundTotal, offerVersion;
@@ -338,7 +341,7 @@ public partial class GameManager : MonoBehaviour
     int lastPickVersion;     // bumped on every pick (the UI shows what was taken)
     int mysteryIndex = -1;   // index in 'offer' of the mystery-box card, or -1
 
-    public int MaxHealth => startingLives + upgMaxHealth + Lab.Level(LabPerk.Stability);
+    public int MaxHealth => startingLives + upgMaxHealth + upgResonance + Lab.Level(LabPerk.Stability);   // (Resonance: +1 too)
     /// <summary>
     /// Quanta per level from the next level on: the base, +1 for every energy level the player
     /// has filled with electrons this run. The Lonely Ion instead gets 2, +1 every 5 levels.
@@ -373,7 +376,9 @@ public partial class GameManager : MonoBehaviour
             case UpgradeType.Alkali:
             case UpgradeType.Excited: return UpgradeTier.Character;
             case UpgradeType.Photoelectric:
-            case UpgradeType.Resonance: return UpgradeTier.Rare;
+            case UpgradeType.Resonance:
+            case UpgradeType.MutatedQuantum:
+            case UpgradeType.MutatedElectron: return UpgradeTier.Rare;
             case UpgradeType.Regeneration:
             case UpgradeType.Insight:
             case UpgradeType.CoinRecycler:
@@ -617,6 +622,7 @@ public partial class GameManager : MonoBehaviour
             case State.Title:
                 break;
             case State.Playing:
+                UpdateBreachSequence(udt);
                 if (teaching)
                 {
                     // Frozen on the lesson (GameUI shows it and closes it via EndTeaching).
@@ -631,6 +637,7 @@ public partial class GameManager : MonoBehaviour
                 }
                 abilityCooldown = Mathf.Max(0f, abilityCooldown - Time.deltaTime);
                 levelTime += Time.deltaTime;
+                pendulum.SectorCharged = SectorCharged;
                 UpdateHazards(Time.deltaTime);
                 UpdateHearts(Time.deltaTime);
                 UpdateNeutrinoPickup(Time.deltaTime);
@@ -653,7 +660,7 @@ public partial class GameManager : MonoBehaviour
                 {
                     upgradeFinishing = false;
                     Time.timeScale = 1f;
-                    StartLevel(level + 1, false);
+                    EnterNextSector();
                 }
                 break;
 
@@ -661,7 +668,7 @@ public partial class GameManager : MonoBehaviour
                 if (stateTime > levelCompleteDelay)
                 {
                     if (levelCoins > 0) BeginUpgradeChoices();
-                    else StartLevel(level + 1, false);
+                    else EnterNextSector();
                 }
                 break;
             case State.Dying:
@@ -686,6 +693,7 @@ public partial class GameManager : MonoBehaviour
         {
             if ((teaching || abilityAiming) && state == State.Playing) Time.timeScale = 0f;   // lesson / aiming an ability
             else if (pendulum != null && pendulum.SecondWinding && state == State.Playing) Time.timeScale = SecondWindSlowMo;
+            else if (BreachTimeScale >= 0f && state == State.Playing) Time.timeScale = BreachTimeScale;   // the sector's glass breaking
             else if (hitStop > 0f)
             {
                 hitStop -= udt;

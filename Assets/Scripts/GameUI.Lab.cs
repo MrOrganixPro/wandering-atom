@@ -815,7 +815,7 @@ public partial class GameUI
             status = equipped ? Loc.T("EQUIPPED", "TAKILI") : Loc.T("CLICK TO EQUIP", "TAKMAK İÇİN TIKLA");
             sc = equipped ? c : Dim;
         }
-        else if (lvl >= max) { status = Loc.T("MAXED", "TAMAMLANDI"); sc = c; }
+        else if (lvl >= max) { status = Loc.T("MAXED", "AZAMİ SEVİYE"); sc = c; }
         else if (!open)
         {
             var needs = new List<string>();

@@ -30,12 +30,18 @@ public partial class PendulumController
     float SpinSpeedNow => spinSpeed * spinMult;
 
     /// <summary>Fire Rate (shots/s multiplier) and Turret Range (extra world units) upgrades.</summary>
-    public void ApplyTurretUpgrades(float fireRateMultiplier, float rangeBonus, bool waves = false)
+    public void ApplyTurretUpgrades(float fireRateMultiplier, float rangeBonus, bool waves = false, bool criticalMass = false)
     {
         fireRateMult = Mathf.Max(0.05f, fireRateMultiplier);
         turretRangeBonus = Mathf.Max(0f, rangeBonus);
         decayWaves = waves;
+        this.criticalMass = criticalMass;
     }
+
+    bool criticalMass;   // Lab Critical Mass: every CriticalEvery-th shot of an emitter is a heavy, bursting bolt
+    const int CriticalEvery = 5;
+    [Tooltip("Critical Mass: radius (world units) of a heavy shot's burst.")]
+    public float criticalBurstRadius = 1.8f;
 
     /// <summary>Input is ignored on this frame (the click that fired an ability).</summary>
     public static int SuppressInputFrame = -1;
@@ -106,7 +112,7 @@ public partial class PendulumController
             EnemyMover target = alive && dt > 0f ? FindTarget(mount, range, claimed) : null;
             if (target != null)
             {
-                Vector2 d = Lead(mount, target) - mount;
+                Vector2 d = target.Position - mount;   // straight at it, where it is now
                 desired = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
                 claimed = target;
             }
@@ -124,7 +130,9 @@ public partial class PendulumController
             t.muzzle.color = new Color(turretColor.r, turretColor.g, turretColor.b, 0.9f * t.flash);
             t.muzzle.transform.localScale = Vector3.one * (0.25f + 0.3f * t.flash);
             t.hub.color = Color.Lerp(turretColor, Color.white, Mathf.Max(t.flash * 0.6f, b.damageFlash));
-            t.glow.color = new Color(turretColor.r, turretColor.g, turretColor.b, 0.2f + 0.1f * Mathf.Sin(Time.time * 4f + n) + 0.3f * t.flash);
+            // Critical Mass: the glow builds up as the heavy shot comes round.
+            float charge = criticalMass ? (t.shots % CriticalEvery) / (float)(CriticalEvery - 1) : 0f;
+            t.glow.color = new Color(turretColor.r, turretColor.g, turretColor.b, 0.2f + 0.1f * Mathf.Sin(Time.time * 4f + n) + 0.3f * t.flash + 0.35f * charge * charge);
             t.symbol.transform.localRotation = Quaternion.Euler(0f, 0f, Time.time * 40f);
             t.symbol.color = Color.Lerp(new Color(turretColor.r, turretColor.g, turretColor.b, 0.85f), Color.white, b.damageFlash);
             n++;
@@ -154,16 +162,6 @@ public partial class PendulumController
         return best == avoid && second != null ? second : best;
     }
 
-    /// <summary>Where to aim so a bullet meets the enemy (one refinement of the lead).</summary>
-    Vector2 Lead(Vector2 from, EnemyMover e)
-    {
-        float s = Mathf.Max(1f, decayWaves ? decayWaveSpeed : turretBulletSpeed);
-        Vector2 p = e.Position, v = e.Velocity;
-        float t = (p - from).magnitude / s;
-        t = (p + v * t - from).magnitude / s;
-        return p + v * t;
-    }
-
     void Fire(Turret t)
     {
         t.cooldown = 1f / Mathf.Max(0.05f, turretFireRate * fireRateMult);
@@ -172,7 +170,14 @@ public partial class PendulumController
         Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
         Vector2 muzzle = (Vector2)t.mount.position + dir * 0.3f;
         float speed = Mathf.Max(1f, turretBulletSpeed);
-        if (decayWaves) DecayWave.Spawn(muzzle, dir, decayWaveSpeed, TurretRangeNow + 0.6f, turretColor);
+        t.shots++;
+        bool heavy = criticalMass && t.shots % CriticalEvery == 0;   // Lab Critical Mass (a bolt, even with Decay Waves)
+        if (heavy)
+        {
+            TurretBullet.Spawn(muzzle, dir * speed, (TurretRangeNow + 0.6f) / speed, turretColor, criticalBurstRadius);
+            Sfx.Play("shoot", 0.5f);
+        }
+        else if (decayWaves) DecayWave.Spawn(muzzle, dir, decayWaveSpeed, TurretRangeNow + 0.6f, turretColor);
         else TurretBullet.Spawn(muzzle, dir * speed, (TurretRangeNow + 0.6f) / speed, turretColor);
         for (int i = 0; i < 3; i++)
             ParticleBursts.Emit(muzzle, dir * Random.Range(2f, 4f) + Random.insideUnitCircle * 1.2f + pivotVel * 0.5f,

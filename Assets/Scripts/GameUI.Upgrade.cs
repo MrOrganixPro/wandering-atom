@@ -370,8 +370,23 @@ public partial class GameUI
             p.rareTag.style.letterSpacing = 4;
             p.rareTag.style.marginBottom = 4;
         }
+        else if (GameManager.IsTemporary(u)) TemporaryBadge(c, u, p.color);
         PetalFace(c, p, u);
     }
+
+    /// <summary>A temporary upgrade's badge on its petal: an hourglass (the timer icon) and how many sectors it lasts.</summary>
+    static void TemporaryBadge(VisualElement parent, GameManager.UpgradeType u, Color color)
+    {
+        var row = Row(parent);
+        row.style.alignItems = Align.Center;
+        row.style.marginBottom = 4;
+        Icon(row, ProcSprites.Clock, 15f, color).style.marginRight = 5;
+        var l = Text(row, SectorsText(GameManager.TemporarySectors(u)), 13, true, color);
+        l.style.letterSpacing = 3;
+    }
+
+    /// <summary>"1 SECTOR", "3 SECTORS".</summary>
+    static string SectorsText(int n) => n == 1 ? Loc.T("1 SECTOR", "1 SEKTÖR") : Loc.T(n + " SECTORS", n + " SEKTÖR");
 
     /// <summary>A petal shows just a big icon and the upgrade's name (details on hover).</summary>
     void PetalFace(VisualElement parent, Petal p, GameManager.UpgradeType u)
@@ -390,7 +405,14 @@ public partial class GameUI
             case GameManager.UpgradeType.Heal:
             case GameManager.UpgradeType.MaxHealth:
             case GameManager.UpgradeType.Regeneration:
+            case GameManager.UpgradeType.StableField:
             case GameManager.UpgradeType.HealthRecycler: return ProcSprites.Stability;
+            case GameManager.UpgradeType.ElectronShower:
+            case GameManager.UpgradeType.MutatedElectron: return ProcSprites.Electron;
+            case GameManager.UpgradeType.CleanVacuum: return ProcSprites.AsteroidOutline(0);
+            case GameManager.UpgradeType.ConcentratedLight: return ProcSprites.Photon;
+            case GameManager.UpgradeType.NeutrinoFlux: return ProcSprites.Neutrino;
+            case GameManager.UpgradeType.MutatedQuantum: return ProcSprites.Quanta;
             case GameManager.UpgradeType.CoinRecycler:
             case GameManager.UpgradeType.Challenger: return ProcSprites.Quanta;
             case GameManager.UpgradeType.Orbital: return ProcSprites.Electron;
@@ -451,6 +473,7 @@ public partial class GameUI
     {
         if (GameManager.IsCharacter(u)) return Loc.T("CHARACTER", "KARAKTER");
         if (GameManager.IsRare(u)) return Loc.T("RARE", "NADİR");
+        if (GameManager.IsTemporary(u)) return Loc.T("TEMPORARY  \u00b7  ", "GEÇİCİ  \u00b7  ") + SectorsText(GameManager.TemporarySectors(u));
         if (u == GameManager.UpgradeType.Heal) return "";
         int owned = gm.OwnedCount(u);
         return owned + "  →  " + (owned + 1);
@@ -499,7 +522,7 @@ public partial class GameUI
             hoverLevel.text = "";
             hoverDesc.text = can
                 ? Loc.T("Spend 1 neutrino", "1 nötrino harca")
-                : Loc.T("Earn neutrinos: no-damage levels", "Nötrino kazan: hasarsız seviyeler");
+                : Loc.T("Earn neutrinos: no-damage sectors", "Nötrino kazan: hasar almadan sektör bitir");
             return;
         }
         if (p.unlockAge >= 0f && p.unlockAge < UnlockShatter)
@@ -778,12 +801,17 @@ public partial class GameUI
         PendulumController pc = gm.Pendulum;
         Camera cam = Camera.main;
         if (pc == null || cam == null || root.panel == null) return false;
-        Vector3 sp = cam.WorldToScreenPoint(pc.PivotPosition);
+        // (Gone through into the next sector: where it broke the wall, smaller with the distance.)
+        Vector3 at = pc.ShownPoint;
+        Vector3 sp = cam.WorldToScreenPoint(at);
+        if (sp.z <= 0.01f) return false;
         Vector2 panelPos = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(sp.x, Screen.height - sp.y));
         pos = upgradeScreen.WorldToLocal(panelPos);
         float h = root.layout.height;
         if (float.IsNaN(h) || h <= 0f) h = 720f;
         radiusPx = pc.NucleusRadius * h / (2f * GameManager.HalfExtents.y);   // the play plane is 2 x HalfExtents.y tall
+        if (at.z != 0f && GameManager.Instance != null)
+            radiusPx *= GameManager.Instance.CameraRestDistance / sp.z;   // (farther than the plane is)
         return true;
     }
 

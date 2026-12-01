@@ -86,7 +86,7 @@ public partial class GameUI
 
         Beat(Caption("GENEVA  ·  CERN", "CENEVRE  ·  CERN").Art(StoryArt.Ring),
              Line("One ordinary atom, stripped of its " + Hi("electrons", e) + ",",
-                  Hi("Elektronları", e) + " sökülmüş sıradan bir atom,").Art(StoryArt.Stripped),
+                  Hi("Elektronları", e) + " koparılmış sıradan bir atom,").Art(StoryArt.Stripped),
              Line("hurled around the ring at " + B("99.9999991%") + " of light speed.",
                   "halkada ışık hızının " + B("%99,9999991") + "'ine kadar hızlandırıldı.").Art(StoryArt.Racing)
         ).sfxOnLeave = "charge";
@@ -111,10 +111,10 @@ public partial class GameUI
              Line("Your " + Hi("stability", Pickup.HeartColor) + " is your life.",
                   Hi("Kararlılığın", Pickup.HeartColor) + " ise canın.").Art(StoryArt.Stability));
 
-        Beat(Line("Gather " + Hi("photons", Pickup.Gold) + " to move on.",
-                  "İlerlemek için " + Hi("foton", Pickup.Gold) + " topla.").Art(StoryArt.Photon),
+        Beat(Line("Gather " + Hi("photons", Pickup.Gold) + ", then tap your atom to break into the next sector.",
+                  Hi("Foton", Pickup.Gold) + " topla, sonra sonraki sektöre geçmek için atomuna dokun.").Art(StoryArt.Photon),
              Line("Collect " + Hi("quanta", Pickup.CoinColor) + " to evolve.",
-                  "Evrimleşmek için " + Hi("kuanta", Pickup.CoinColor) + " biriktir.").Art(StoryArt.Quanta));
+                  "Evrim geçirmek için " + Hi("kuanta", Pickup.CoinColor) + " biriktir.").Art(StoryArt.Quanta));
 
         Beat(Line("They will run this experiment again and again,", "Bu deneyi tekrar tekrar yapacaklar,").Art(StoryArt.Loop),
              Line("until you succeed and grow enough.", "sen başarıp yeterince büyüyene kadar.").Art(StoryArt.Grow),

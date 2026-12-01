@@ -111,7 +111,7 @@ public partial class PendulumController
         meltingDown = true;
         meltdownT = 0f;
         crackleTimer = sparkTimer = 0f;
-        EndDrag();
+        TouchStick.Release();
         Sfx.Play("meltdown", 0.9f);
     }
 
@@ -134,7 +134,7 @@ public partial class PendulumController
         secondWindT = 0f;
         secondWindDur = Mathf.Max(0.2f, duration);
         crackleTimer = sparkTimer = 0f;
-        EndDrag();
+        TouchStick.Release();
     }
 
     void UpdateSecondWind()
@@ -195,7 +195,7 @@ public partial class PendulumController
     {
         meltingDown = false;
         alive = false;
-        EndDrag();
+        TouchStick.Release();
         pod.localPosition = Vector3.zero;
         Vector2 c = PivotPosition;
 

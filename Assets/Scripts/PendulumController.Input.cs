@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// <summary>PendulumController (partial): reading the thruster input (keyboard, mouse drag, touch).</summary>
+/// <summary>PendulumController (partial): reading the input: keyboard, the on-screen joystick, and taps on the atom.</summary>
 public partial class PendulumController
 {
     // ------------------------------------------------------------------ input
@@ -13,7 +13,6 @@ public partial class PendulumController
         if (ReplayHooks.Active) { thrust = ReplayHooks.Thrust; return; }   // a scripted regression replay (editor only)
 #endif
         Camera cam = Camera.main;
-        float wpp = View25D.PlaneUnitsPerPixel;
 
         // Keyboard: WASD / arrows thrust.
         Vector2 keyThrust = Vector2.zero;
@@ -26,56 +25,60 @@ public partial class PendulumController
             if (kb.downArrowKey.isPressed || kb.sKey.isPressed) keyThrust.y -= 1f;
         }
 
-        // Mouse: press on the thruster to start dragging.
+        // Mouse and touch: a press on the atom tries to break into the next sector (GameManager.TryBreach);
+        // a press in the bottom-right zone takes the joystick (TouchStick), which steers.
         var mouse = Mouse.current;
         if (mouse != null)
         {
             Vector2 mp = mouse.position.ReadValue();
-            if (mouse.leftButton.wasPressedThisFrame && dragSource == DragSource.None && OverPivot(mp, cam))
-                BeginDrag(DragSource.Mouse, -1, mp);
-            if (dragSource == DragSource.Mouse)
+            if (mouse.leftButton.wasPressedThisFrame) Press(-1, mp, cam);
+            if (TouchStick.Active && TouchStick.Pointer == -1)
             {
-                if (mouse.leftButton.isPressed) dragCurrentScreen = mp;
-                else EndDrag();
+                if (mouse.leftButton.isPressed) TouchStick.Drag(mp);
+                else TouchStick.Release();
             }
         }
 
-        // Touch: one dragging finger at a time.
         var ts = Touchscreen.current;
         if (ts != null)
         {
-            bool dragFingerFound = false;
+            bool stickFingerFound = false;
             foreach (var t in ts.touches)
             {
                 int id = t.touchId.ReadValue();
                 Vector2 tp = t.position.ReadValue();
-                if (t.press.wasPressedThisFrame && dragSource == DragSource.None && OverPivot(tp, cam))
+                if (t.press.wasPressedThisFrame) Press(id, tp, cam);
+                if (TouchStick.Active && TouchStick.Pointer == id && t.press.isPressed)
                 {
-                    BeginDrag(DragSource.Touch, id, tp);
-                    dragFingerFound = true;
-                    continue;
-                }
-                if (dragSource == DragSource.Touch && id == dragTouchId && t.press.isPressed)
-                {
-                    dragCurrentScreen = tp;
-                    dragFingerFound = true;
+                    TouchStick.Drag(tp);
+                    stickFingerFound = true;
                 }
             }
-            if (dragSource == DragSource.Touch && !dragFingerFound) EndDrag();
+            if (TouchStick.Active && TouchStick.Pointer >= 0 && !stickFingerFound) TouchStick.Release();
         }
-        else if (dragSource == DragSource.Touch)
+        else if (TouchStick.Active && TouchStick.Pointer >= 0)
         {
-            EndDrag();
+            TouchStick.Release();
         }
 
-        Vector2 dragThrust = Vector2.zero;
-        if (dragSource != DragSource.None)
+        Vector2 stick = Vector2.zero;
+        if (TouchStick.Active)
         {
-            Vector2 d = (dragCurrentScreen - dragAnchorScreen) * wpp;
-            float len = d.magnitude;
-            if (len > dragDeadzone) dragThrust = d / len * Mathf.Clamp01(len / maxDragDistance);
+            Vector2 v = TouchStick.Value;
+            if (v.magnitude > dragDeadzone) stick = v;
         }
-        thrust = Vector2.ClampMagnitude(dragThrust + keyThrust, 1f);
+        thrust = Breaching ? Vector2.zero : Vector2.ClampMagnitude(stick + keyThrust, 1f);
+    }
+
+    /// <summary>A new press (mouse = -1, or a touch id): on the atom it's a breach, in the stick's zone it grabs the stick.</summary>
+    void Press(int pointer, Vector2 screen, Camera cam)
+    {
+        if (OverPivot(screen, cam))
+        {
+            if (GameManager.Instance != null) GameManager.Instance.TryBreach();
+            return;
+        }
+        if (!TouchStick.Active && TouchStick.InZone(screen)) TouchStick.Grab(pointer, screen);
     }
 
     bool OverPivot(Vector2 screenPos, Camera cam)
@@ -83,19 +86,5 @@ public partial class PendulumController
         if (cam == null) return false;
         Vector2 w = View25D.ScreenToPlane(screenPos);
         return (w - PivotPosition).sqrMagnitude < grabRadius * grabRadius;
-    }
-
-    void BeginDrag(DragSource src, int touchId, Vector2 screenPos)
-    {
-        dragSource = src;
-        dragTouchId = touchId;
-        dragAnchorScreen = screenPos;
-        dragCurrentScreen = screenPos;
-    }
-
-    void EndDrag()
-    {
-        dragSource = DragSource.None;
-        dragTouchId = -1;
     }
 }

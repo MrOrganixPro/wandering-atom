@@ -550,24 +550,6 @@ public static partial class Sfx
         });
     }
 
-    static AudioClip ElectronPart(bool split)
-    {
-        var puff = new Svf();
-        var rng = new System.Random(split ? 193 : 197);
-        float dur = split ? 0.22f : 0.3f;
-        return Design(split ? "electronSplit" : "electronMerge", dur, 0.4f, 0.3f, 0.38f, t =>
-        {
-            float up = split ? Glide(t, Note(74), Note(77), 22f) : Glide(t, Note(77), Note(74), 26f);
-            float down = split ? Glide(t, Note(74), Note(69), 22f) : Glide(t, Note(69), Note(74), 26f);
-            float pair = (Mathf.Sin(Tau * up) + Mathf.Sin(Tau * down)) * Env(t, 0.006f, split ? 12f : 10f) * 0.45f;
-            puff.Run(Noise(rng), split ? 1800f : 1200f, 1.2f);
-            float air = puff.Band * Env(t, 0.002f, 35f) * 0.5f;
-            float pop = split ? 0f : Mathf.Sin(Tau * Glide(t - 0.08f, Note(74), Note(62), 30f)) * Env(t - 0.08f, 0.002f, 28f) * 0.6f
-                                   + Glass(t - 0.09f, Note(86), 10f) * 0.4f;
-            return pair + air + pop;
-        });
-    }
-
     /// <summary>
     /// The Recyclers' electrons bursting out: one small rising blip for each (D5 F5 A5 C6 D6...),
     /// at the moments the animation sends them out. Built for the count asked (cached), since

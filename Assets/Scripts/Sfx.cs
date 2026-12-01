@@ -68,8 +68,6 @@ public static partial class Sfx
         clips["swell"] = Swell(true);            // a reach growing (the range upgrades' animation)
         clips["shrink"] = Swell(false);          // ...and Ground State's, pulling in
         clips["shimmer"] = Shimmer();            // the glowing / shining upgrades' animation
-        clips["electronSplit"] = ElectronPart(true);    // the electron upgrades' animation: coming apart...
-        clips["electronMerge"] = ElectronPart(false);   // ...and back together
         clips["clickOpen"] = LatchClick(true);          // New Orbital / Electron Binding: a high click...
         clips["clickLock"] = LatchClick(false);         // ...and a lower one as it locks in
         clips["recycleQuanta"] = RecycleMerge(true);    // the Recyclers' animation: merged into a quantum...
@@ -106,6 +104,8 @@ public static partial class Sfx
         Redesign("start", StartSound());
         Redesign("level", Level());
         Redesign("reveal", RevealSound());
+        DesignSectorSounds();
+        DesignUpgradeSounds();
 
         // Render them while the recordings below are loaded and tuned here.
         var jobs = pending;
@@ -121,6 +121,7 @@ public static partial class Sfx
         clips["secondWind"] = clips["meltdown"];
         clips["overcharge"] = clips["charge"];
         clips["startPick"] = clips["reveal"];
+        clips["breachGlass"] = clips["breachLaunch"];
 
         // Recorded sounds (Assets/Resources/Sfx) replace the synthesized ones. Their samples are read
         // here, tuned on worker threads (like the synthesized ones, pure math), and put in place in order.
@@ -228,6 +229,8 @@ public static partial class Sfx
         ("explode", "Explosion"),
         ("overcharge", "overcharge_zap"),
         ("startPick", "magic_click"),
+        ("breachGlass", "breach_glass_sfx"),
+        ("breachBounce", "breach_bounce_sfx"),
     };
 
     /// <summary>Length in seconds of a sound (0 if there is none).</summary>
@@ -333,7 +336,7 @@ public static partial class Sfx
         { "shoot", 0.05f }, { "sputter", 0.06f }, { "explode", 0.03f },
         { "tick", 0.06f }, { "block", 0.03f }, { "conduct", 0.03f },
         { "heartbeat", 0.02f }, { "whirr", 0.03f }, { "swell", 0.02f }, { "shrink", 0.02f },
-        { "shimmer", 0.015f }, { "electronSplit", 0.02f }, { "electronMerge", 0.02f },
+        { "shimmer", 0.015f },
         { "recycleQuanta", 0.015f }, { "recycleStability", 0.015f }, { "whoosh", 0.05f },
         { "ionWhirl", 0.015f }, { "buzz", 0.02f },
     };

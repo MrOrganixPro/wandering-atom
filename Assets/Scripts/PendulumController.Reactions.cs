@@ -14,7 +14,7 @@ public partial class PendulumController
     /// </summary>
     public void BlastPush(Vector2 from, float radius, float strength)
     {
-        if (!alive || ShakingApart || radius <= 0f) return;
+        if (!alive || ShakingApart || Absent || radius <= 0f) return;   // (away: nothing moves it)
         Vector2 d = PivotPosition - from;
         float dist = d.magnitude;
         if (dist >= radius) return;
@@ -136,7 +136,7 @@ public partial class PendulumController
     /// </summary>
     public void ApplyPull(Hazard h, float dt)
     {
-        if (!alive) return;
+        if (!alive || Absent) return;
         Vector2 pull = h.PullAt(PivotPosition);
         float raw = pull.magnitude;
         float scale = 1f;
@@ -176,7 +176,7 @@ public partial class PendulumController
     public void HazardCircle(Vector2 c, float r, Vector2 hazardVel, Color col, float ejectSpeed, bool crushBalls = true,
                              Transform source = null)
     {
-        if (!alive || ShakingApart) return;
+        if (!alive || ShakingApart || Absent) return;   // (away: nothing moves it)
 
         float rb = r + BallRadius;
         bool hit = false;
@@ -385,6 +385,7 @@ public partial class PendulumController
         boostTimer = 0f;
         repelTimer = 0f;
         pod.gameObject.SetActive(true);
+        CancelBreach(true);
         if (!hard) return;
         pivotVel = Vector2.zero;
         ClearBalls(false);

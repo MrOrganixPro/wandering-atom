@@ -10,6 +10,7 @@ public partial class GameManager
 
     void UpdateHazards(float dt)
     {
+        if (TemporaryActive(UpgradeType.CleanVacuum)) return;   // Clean Vacuum: no dust grains or gravity wells
         int asteroids = 0, wells = 0;
         foreach (var h in Hazard.All)
         {
@@ -147,7 +148,7 @@ public partial class GameManager
         extras.Remove(p);
         if (state != State.Playing) return;
         Codex.See(Codex.Particle(p.Kind));   // the Index's Particles tab
-        // The first ever photon / electron / quantum: what it is (not on the photon that ends the level).
+        // The first ever photon / electron / quantum: what it is (not on the photon that charges the atom).
         if (p.Kind == PickupKind.Star && starsCollected + 1 < starsNeeded) Teach(LessonKind.Photon, PhotonLessonKey);
         else if (p.Kind == PickupKind.Orb && ElectronsTeachable && !pendulum.IsFull) Teach(LessonKind.Electron, ElectronLessonKey);
         else if (p.Kind == PickupKind.Coin) Teach(LessonKind.Quantum, QuantumLessonKey);
@@ -156,12 +157,16 @@ public partial class GameManager
         {
             case PickupKind.Orb:
                 if (pendulum.IsFull) RecycleOrb(p.transform.position);
-                else if (pendulum.AddBall()) Sfx.Play("orb");
+                else if (pendulum.AddBall(p.Mutated)) Sfx.Play(p.Mutated ? "mutate" : "orb");   // (Mutated Electron: bonds twice as strong)
                 return;
             case PickupKind.Coin:
-                levelCoins++;
-                GameUI.GoalCollected(PickupKind.Coin, p.transform.position);   // flies to the HUD
-                Sfx.Play("coin");
+                // Mutated Quantum: worth two.
+                for (int i = 0, n = p.Mutated ? 2 : 1; i < n; i++)
+                {
+                    levelCoins++;
+                    GameUI.GoalCollected(PickupKind.Coin, p.transform.position);   // flies to the HUD
+                }
+                Sfx.Play(p.Mutated ? "mutate" : "coin");
                 return;
             case PickupKind.Heart:
                 lives = Mathf.Min(MaxHealth, lives + 1);
@@ -178,11 +183,9 @@ public partial class GameManager
         GameUI.GoalCollected(PickupKind.Star, p.transform.position);   // flies to the HUD
         Sfx.Play("star");
         AddShake(0.15f);
-        if (starsCollected >= starsNeeded) CompleteLevel();
-        else
-        {
-            if (upgPhotoelectric > 0) Photoelectric(p.transform.position);
-            TopUpStars();
-        }
+        if (upgPhotoelectric > 0) Photoelectric(p.transform.position);
+        // The last one charges the atom: the sector goes on until the player breaks out (GameManager.Sector).
+        if (starsCollected == starsNeeded) OnSectorCharged();
+        else TopUpStars();
     }
 }

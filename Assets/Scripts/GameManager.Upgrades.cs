@@ -39,6 +39,7 @@ public partial class GameManager
         upgFireRate = upgTurretRange = 0;
         upgInsight = upgCoinRecycler = upgHealthRecycler = 0;
         upgSpin = upgGroundState = upgPhotoelectric = upgResonance = 0;
+        upgMutatedQuanta = upgMutatedElectrons = 0;
         coinRecycleProgress = heartRecycleProgress = 0;
         rarePity = characterPity = 0;
         ResetTraits();
@@ -52,8 +53,7 @@ public partial class GameManager
         if (pendulum == null) return;
 
         // New Orbitals grow the shells; Characters reshape them.
-        bool allSides = character == Character.Spaceship && Lab.Has(LabPerk.RadiantSides);
-        int layoutKey = (int)character + 16 * upgOrbitals + (allSides ? 1 << 20 : 0) + (upgGroundState << 24);
+        int layoutKey = (int)character + 16 * upgOrbitals + (upgGroundState << 24);
         if (appliedLayout != layoutKey)
         {
             appliedLayout = layoutKey;
@@ -63,9 +63,8 @@ public partial class GameManager
             float closer = Mathf.Max(0.3f, 1f - upgGroundState * groundStatePerUpgrade);
             for (int i = 0; i < lens.Length; i++) lens[i] *= closer;
             // Radiant: the inner orbital's electrons carry emitters (they orbit and can be hit
-            // like any electron). Lab Decay on All Sides: that first energy level holds 4 of them.
+            // like any electron).
             bool radiant = character == Character.Spaceship && caps.Length > 0;
-            if (radiant && allSides) caps[0] = 4;
             if (radiant)
             {
                 pendulum.SetShellLayout(caps, lens);
@@ -96,7 +95,8 @@ public partial class GameManager
         pendulum.ApplyTurretUpgrades(
             1f + upgFireRate * fireRatePerUpgrade,
             upgTurretRange * turretRangePerUpgrade,
-            Lab.Has(LabPerk.RadiantWaves));   // Lab Decay Waves
+            Lab.Has(LabPerk.RadiantWaves),    // Lab Decay Waves
+            Lab.Has(LabPerk.RadiantSides));   // Lab Critical Mass (it took over Decay on All Sides' place and saved name)
     }
 
     void BeginUpgradeChoices()
@@ -110,6 +110,7 @@ public partial class GameManager
         levelCoins = 0;
         RollOffer();
         Time.timeScale = 0f;
+        SectorGlass.Clear();   // (the view stays where the breach left it)
         SetState(State.Upgrade);
     }
 
@@ -165,6 +166,7 @@ public partial class GameManager
             if (upgAlkaliRange < maxAlkaliUpgrades) extras.Add(UpgradeType.AlkaliRange);
             if (upgAlkaliReload < maxAlkaliUpgrades) extras.Add(UpgradeType.AlkaliReload);
         }
+        AddTemporaryCandidates(extras);   // temporary ones, unless still at work
     }
 
     void RollOffer()
@@ -224,6 +226,8 @@ public partial class GameManager
         if (upgHealthRecycler == 0) rares.Add(UpgradeType.HealthRecycler);
         if (upgPhotoelectric == 0 && character != Character.Challenger) rares.Add(UpgradeType.Photoelectric);
         if (upgResonance == 0 && character != Character.Challenger) rares.Add(UpgradeType.Resonance);
+        if (upgMutatedQuanta == 0) rares.Add(UpgradeType.MutatedQuantum);
+        if (upgMutatedElectrons == 0 && character != Character.Challenger) rares.Add(UpgradeType.MutatedElectron);
         bool rareRoll = rares.Count > 0 && level >= rareUnlockLevel;
         bool rareFound = false;
         if (rareRoll && Random.value < rareChance + Lab.RareChancePerLevel * Lab.Level(LabPerk.RareChance)
@@ -293,8 +297,8 @@ public partial class GameManager
         const int cost = 1;
         switch (picked)
         {
-            case UpgradeType.Heal: lives = MaxHealth; break;
-            case UpgradeType.MaxHealth: upgMaxHealth++; lives++; break;
+            case UpgradeType.Heal: lives = Mathf.Min(MaxHealth, lives + StabilizerAmount); break;   // Stabilizer
+            case UpgradeType.MaxHealth: upgMaxHealth++; break;   // one more slot, empty
             case UpgradeType.Speed: upgSpeed++; break;
             case UpgradeType.Torque: upgTorque++; break;
             case UpgradeType.Orbital: upgOrbitals++; break;
@@ -310,7 +314,14 @@ public partial class GameManager
             case UpgradeType.AngularMomentum: upgSpin = Mathf.Min(maxSpinUpgrades, upgSpin + 1); break;
             case UpgradeType.GroundState: upgGroundState = Mathf.Min(maxGroundStateUpgrades, upgGroundState + 1); break;
             case UpgradeType.Photoelectric: upgPhotoelectric = 1; break;
-            case UpgradeType.Resonance: upgResonance = 1; break;
+            case UpgradeType.MutatedQuantum: upgMutatedQuanta = 1; break;
+            case UpgradeType.MutatedElectron: upgMutatedElectrons = 1; break;
+            case UpgradeType.ElectronShower:
+            case UpgradeType.CleanVacuum:
+            case UpgradeType.ConcentratedLight:
+            case UpgradeType.StableField:
+            case UpgradeType.NeutrinoFlux: TakeTemporary(picked); break;
+            case UpgradeType.Resonance: upgResonance = 1; lives = MaxHealth; break;   // +1 max stability (see MaxHealth), all of it filled
             case UpgradeType.FireRate: upgFireRate = Mathf.Min(maxFireRateUpgrades, upgFireRate + 1); break;
             case UpgradeType.TurretRange: upgTurretRange = Mathf.Min(maxTurretRangeUpgrades, upgTurretRange + 1); break;
             case UpgradeType.Spaceship: character = Character.Spaceship; break;
@@ -369,7 +380,7 @@ public partial class GameManager
     {
         switch (u)
         {
-            case UpgradeType.Heal: return Loc.T("FULL STABILITY", "TAM KARARLILIK");
+            case UpgradeType.Heal: return Loc.T("STABILIZER", "STABİLİZATÖR");
             case UpgradeType.MaxHealth: return Loc.T("MAX STABILITY", "AZAMİ KARARLILIK");
             case UpgradeType.Speed: return Loc.T("SPEED", "HIZ");
             case UpgradeType.Torque: return Loc.T("TORQUE", "TORK");
@@ -380,21 +391,28 @@ public partial class GameManager
             case UpgradeType.Conductive: return Loc.T("CONDUCTIVE", "İLETKEN");
             case UpgradeType.HopRange: return Loc.T("ZAP RANGE", "ŞOK MENZİLİ");
             case UpgradeType.HopCount: return Loc.T("ZAP HOPS", "ŞOK SEKMESİ");
-            case UpgradeType.ChargeRate: return Loc.T("FAST CHARGE", "HIZLI YÜKLEME");
+            case UpgradeType.ChargeRate: return Loc.T("FAST CHARGE", "HIZLI ŞARJ");
             case UpgradeType.Halogen: return Loc.T("HALOGEN", "HALOJEN");
             case UpgradeType.HalogenPull: return Loc.T("STRONGER PULL", "GÜÇLÜ ÇEKİM");
-            case UpgradeType.HalogenGrasp: return Loc.T("WIDER GRASP", "GENİŞ KAVRAYIŞ");
+            case UpgradeType.HalogenGrasp: return Loc.T("WIDER GRASP", "GENİŞ ERİŞİM");
             case UpgradeType.HalogenSnatch: return Loc.T("RADICAL SNATCH", "RADİKAL KAPMA");
             case UpgradeType.Alkali: return Loc.T("ALKALI METAL", "ALKALİ METAL");
             case UpgradeType.Excited: return Loc.T("EXCITED ATOM", "UYARILMIŞ ATOM");
             case UpgradeType.AngularMomentum: return Loc.T("ANGULAR MOMENTUM", "AÇISAL MOMENTUM");
             case UpgradeType.GroundState: return Loc.T("GROUND STATE", "TEMEL HAL");
-            case UpgradeType.Photoelectric: return Loc.T("PHOTOELECTRIC EFFECT", "FOTOELEKTRİK ETKİ");
+            case UpgradeType.Photoelectric: return Loc.T("PHOTOELECTRIC EFFECT", "FOTOELEKTRİK OLAY");
             case UpgradeType.Resonance: return Loc.T("RESONANCE", "REZONANS");
-            case UpgradeType.AlkaliBlast: return Loc.T("BIGGER BLAST", "BÜYÜK PATLAMA");
-            case UpgradeType.AlkaliRange: return Loc.T("LONGER THROW", "UZUN ATIŞ");
+            case UpgradeType.MutatedQuantum: return Loc.T("MUTATED QUANTUM", "MUTANT KUANTUM");
+            case UpgradeType.MutatedElectron: return Loc.T("MUTATED ELECTRON", "MUTANT ELEKTRON");
+            case UpgradeType.ElectronShower: return Loc.T("ELECTRON SHOWER", "ELEKTRON YAĞMURU");
+            case UpgradeType.CleanVacuum: return Loc.T("CLEAN VACUUM", "TEMİZ VAKUM");
+            case UpgradeType.ConcentratedLight: return Loc.T("CONCENTRATED LIGHT", "YOĞUN IŞIK");
+            case UpgradeType.StableField: return Loc.T("STABLE FIELD", "KARARLI ALAN");
+            case UpgradeType.NeutrinoFlux: return Loc.T("NEUTRINO FLUX", "NÖTRİNO AKISI");
+            case UpgradeType.AlkaliBlast: return Loc.T("BIGGER BLAST", "DAHA BÜYÜK PATLAMA");
+            case UpgradeType.AlkaliRange: return Loc.T("LONGER THROW", "DAHA UZUN ATIŞ");
             case UpgradeType.AlkaliReload: return Loc.T("QUICK RECOVERY", "HIZLI TOPARLANMA");
-            case UpgradeType.BallSize: return Loc.T("BIGGER ELECTRONS", "BÜYÜK ELEKTRONLAR");
+            case UpgradeType.BallSize: return Loc.T("BIGGER ELECTRONS", "DAHA BÜYÜK ELEKTRONLAR");
             case UpgradeType.PickupRange: return Loc.T("PICKUP RANGE", "TOPLAMA MENZİLİ");
             case UpgradeType.Repel: return Loc.T("REPEL", "İTME");
             case UpgradeType.Booster: return Loc.T("BOOSTER", "HIZLANDIRICI");
@@ -412,37 +430,40 @@ public partial class GameManager
         Loc.T("Full shell (2, 10, 18, 36\u2026):\nunbreakable bonds\nElectron Binding up to " + sluggishMaxBallArmor,
               "Tam kabuk (2, 10, 18, 36\u2026):\nkırılmaz bağlar\nElektron Bağı en fazla " + sluggishMaxBallArmor)
         + (full ? Loc.T("\nIonizing hits and dust can't take electrons; positrons and black holes still can",
-                        "\nİyonlaştırıcı darbeler ve toz elektron alamaz; pozitronlar ve kara delikler hâlâ alır") : "")
-        + (Lab.Has(LabPerk.NobleLinger) ? Loc.T("\nLingers " + nobleLingerTime.ToString("0") + " s", "\n" + nobleLingerTime.ToString("0") + " sn sürer") : "")
+                        "\nİyonlaştırıcı darbeler ve toz elektron alamaz; pozitronlar ve kara delikler yine de alabilir") : "")
+        + (Lab.Has(LabPerk.NobleLinger) ? Loc.T("\nLingers " + nobleLingerTime.ToString("0") + " s", "\n" + nobleLingerTime.ToString("0") + " sn daha sürer") : "")
         + (Lab.Has(LabPerk.NobleProclaim) ? Loc.T("\nProclamation wave", "\nİlan dalgası") : "");
 
     string ExcitedText() =>
-        Loc.T(excitedOrbMultiplier + "\u00d7 electrons per level", "Seviye başına " + excitedOrbMultiplier + "\u00d7 elektron")
+        Loc.T(excitedOrbMultiplier + "\u00d7 electrons per sector", "Sektör başına " + excitedOrbMultiplier + "\u00d7 elektron")
         + (Lab.ExcitedAbility == LabPerk.NobleDash ? Loc.T("\nAbility: Electrodash", "\nYetenek: Elektro Atılım")
            : Lab.ExcitedAbility == LabPerk.NobleBlast ? Loc.T("\nAbility: Electroblast", "\nYetenek: Elektro Patlama")
            : Loc.T("\nAbilities: research in the Lab", "\nYetenekler: Laboratuvarda araştır"));
 
     /// <summary>The Lonely Ion's text; the card keeps it short, the Index lists everything.</summary>
     string HydrogenText(string last, bool full) =>
-        Loc.T("No electrons, forever\n" + ionBaseQuanta + " quanta/level, +1 per " + ionLevelsPerQuantum + " levels\n+1 neutrino every level\n",
-              "Elektron yok, kalıcı olarak\nSeviye başına " + ionBaseQuanta + " kuanta, her " + ionLevelsPerQuantum + " seviyede +1\nHer seviyede +1 nötrino\n")
-        + (full ? Loc.T("2× neutrino & stability finds\nEnemies scale with level only\n",
-                        "2× nötrino ve kararlılık bulma\nDüşmanlar yalnızca seviyeyle güçlenir\n") : "")
+        Loc.T("No electrons, forever\n" + ionBaseQuanta + " quanta/sector, +1 per " + ionLevelsPerQuantum + " sectors\n+1 neutrino every sector\n",
+              "Hiç elektron yok (kalıcı)\nSektör başına " + ionBaseQuanta + " kuanta, her " + ionLevelsPerQuantum + " sektörde +1\nHer sektörde +1 nötrino\n")
+        + (full ? Loc.T("2× neutrino & stability finds\nEnemies scale with sector only\n",
+                        "Nötrino ve kararlılık bulma şansı 2×\nDüşmanlar yalnızca sektörle güçlenir\n") : "")
         + last;
+
+    /// <summary>Stabilizer (the old Full Stability): stability it gives back, at most (never past the max).</summary>
+    const int StabilizerAmount = 3;
 
     /// <summary>One or two short lines; levels are shown as pips on the card (see UpgradeLevels).</summary>
     public string UpgradeDescription(UpgradeType u)
     {
         switch (u)
         {
-            case UpgradeType.Heal: return Loc.T("Stability ", "Kararlılık ") + lives + " \u2192 " + MaxHealth;
-            case UpgradeType.MaxHealth: return Loc.T("+1 stability", "+1 kararlılık");
+            case UpgradeType.Heal: return Loc.T("Stability ", "Kararlılık ") + lives + " \u2192 " + Mathf.Min(MaxHealth, lives + StabilizerAmount);
+            case UpgradeType.MaxHealth: return Loc.T("+1 empty\nstability slot", "+1 boş\nkararlılık yuvası");
             case UpgradeType.Speed:
                 return Loc.Pct(speedPerUpgrade) + Loc.T(" top speed\n", " azami hız\n")
                      + Loc.Pct(thrustPerUpgrade) + Loc.T(" acceleration", " ivme");
             case UpgradeType.Orbital:
                 return Loc.T("+2 electron slots", "+2 elektron yuvası");
-            case UpgradeType.Torque: return Loc.T("Sharper turns\nand braking", "Daha keskin dönüşler,\ndaha sert fren");
+            case UpgradeType.Torque: return Loc.T("Sharper turns\nand braking", "Daha keskin dönüşler,\ndaha güçlü fren");
             case UpgradeType.Challenger:
                 return HydrogenText(Loc.T("+" + ChallengerRefunds + " picks now", "Hemen +" + ChallengerRefunds + " seçim hakkı"), false);
             case UpgradeType.Sluggish: return NobleText(false);
@@ -455,14 +476,26 @@ public partial class GameManager
             case UpgradeType.Photoelectric:
                 return Loc.T("Photons may knock\nelectrons loose nearby",   // (the odds and count are kept hidden)
                              "Fotonlar yakınına\nelektron saçabilir");
+            case UpgradeType.MutatedQuantum:
+                return Loc.T("Some quanta are mutated:\nworth 2 instead of 1", "Bazı kuantalar mutanttır:\n1 yerine 2 değerindedir");
+            case UpgradeType.MutatedElectron:
+                return Loc.T("Some electrons are mutated:\ntheir bonds twice as strong", "Bazı elektronlar mutanttır:\nbağları iki kat güçlüdür");
+            case UpgradeType.ElectronShower:
+                return Loc.T("2x electrons on the map\nnext sector", "Sonraki sektörde\nharitada 2 kat elektron");
+            case UpgradeType.CleanVacuum:
+                return Loc.T("No dust or gravity wells\nfor the next 2 sectors", "Sonraki 2 sektörde\ntoz ya da çekim kuyusu yok");
+            case UpgradeType.ConcentratedLight:
+                return Loc.T("Half the photons needed\nnext sector", "Sonraki sektörde\nyarı kadar foton gerekir");
+            case UpgradeType.StableField:
+                return Loc.T("Stability pickups 4x as likely\nfor the next 3 sectors", "Sonraki 3 sektörde kararlılık\nbulma olasılığı 4 kat");
+            case UpgradeType.NeutrinoFlux:
+                return Loc.T("A neutrino in every sector\nfor the next 5 sectors", "Sonraki 5 sektörün her birinde\nbir nötrino");
             case UpgradeType.Resonance:
-                return Loc.T("Completing an energy level\nfills your stability", "Bir enerji seviyesini\ntamamlamak kararlılığı doldurur");
+                return Loc.T("+1 max stability, all filled\nCompleting an energy level\nfills your stability",
+                             "+1 azami kararlılık, tamamı dolar\nBir enerji seviyesini\ntamamlamak kararlılığı doldurur");
             case UpgradeType.Spaceship:
-            {
-                int emitters = Lab.Has(LabPerk.RadiantSides) ? 4 : 2;
-                return Loc.T("Inner shell becomes\n" + emitters + " radiation emitters\nthat shoot enemies",
-                             "İç kabuk, düşmanlara\nateş eden " + emitters + " radyasyon\nkaynağına dönüşür");
-            }
+                return Loc.T("Inner shell becomes\n2 radiation emitters\nthat shoot enemies",
+                             "İç kabuk, düşmanlara\nateş eden 2 radyasyon\nkaynağına dönüşür");
             case UpgradeType.BallSize: return Loc.Pct(ballSizePerUpgrade) + Loc.T(" electron size", " elektron boyutu");
             case UpgradeType.PickupRange: return Loc.T("Grab pickups\nfrom further away", "Parçacıkları daha\nuzaktan toplarsın");
             case UpgradeType.Repel:
@@ -471,7 +504,7 @@ public partial class GameManager
             case UpgradeType.Booster:
                 return upgBooster == 0 ? Loc.T("Getting hit gives\na burst of speed", "Hasar aldığında\nani bir hız kazanırsın")
                                        : Loc.T("Longer burst", "Hızlanma daha uzun sürer");
-            case UpgradeType.Regeneration: return Loc.T("+1 stability\nevery level", "Her seviyede\n+1 kararlılık");
+            case UpgradeType.Regeneration: return Loc.T("+1 stability\nevery sector", "Her sektörde\n+1 kararlılık");
             case UpgradeType.Insight:
                 return Loc.T("See dust grains and black\nholes before they arrive", "Toz tanelerini ve kara\ndelikleri gelmeden gör");
             case UpgradeType.CoinRecycler:
@@ -491,7 +524,7 @@ public partial class GameManager
                 return "+" + zapRangePerUpgrade.ToString("0.#") + Loc.T(" zap range", " şok menzili");
             case UpgradeType.HopCount: return Loc.T("+1 zap hop", "+1 şok sekmesi");
             case UpgradeType.ChargeRate:
-                return "−" + conductTickPerUpgrade.ToString("0.#") + Loc.T(" s per charge", " sn yükleme süresi");
+                return "−" + conductTickPerUpgrade.ToString("0.#") + Loc.T(" s per charge", " sn şarj süresi");
             case UpgradeType.Halogen:
                 return Loc.T("At 9, 17, 35, 53\u2026 electrons:\nElectrons drift to you\n2\u00d7 electron reach\nTouching radicals lose theirs",
                              "9, 17, 35, 53\u2026 elektronda:\nElektronlar sana sürüklenir\n2\u00d7 elektron menzili\nDokunan radikal elektronunu kaybeder");
@@ -517,10 +550,10 @@ public partial class GameManager
     {
         switch (u)
         {
-            case UpgradeType.Heal: return Loc.T("Fully restore\nyour stability", "Kararlılığını\ntamamen doldurur");
+            case UpgradeType.Heal: return Loc.T("Restores up to " + StabilizerAmount + "\nstability", "En fazla " + StabilizerAmount + "\nkararlılık doldurur");
             case UpgradeType.Orbital:
-                return Loc.T("+2 electron slots\nFill an energy level with electrons: +" + coinsPerExtraShell + " quanta per level",
-                             "+2 elektron yuvası\nBir enerji seviyesini elektronla doldur: seviye başına +" + coinsPerExtraShell + " kuanta");
+                return Loc.T("+2 electron slots\nFill an energy level with electrons: +" + coinsPerExtraShell + " quanta per sector",
+                             "+2 elektron yuvası\nBir enerji seviyesini elektronla doldur: sektör başına +" + coinsPerExtraShell + " kuanta");
             case UpgradeType.Repel: return Loc.T("Getting hit blasts\nenemies & dust away", "Hasar aldığında düşmanları\nve tozları savurursun");
             case UpgradeType.Booster: return Loc.T("Getting hit gives\na burst of speed", "Hasar aldığında\nani bir hız kazanırsın");
             case UpgradeType.Challenger: return HydrogenText(Loc.T("Earlier picks refunded", "Önceki seçimlerin iade edilir"), true);
@@ -565,6 +598,8 @@ public partial class GameManager
             case UpgradeType.AngularMomentum: return upgSpin;
             case UpgradeType.GroundState: return upgGroundState;
             case UpgradeType.Photoelectric: return upgPhotoelectric;
+            case UpgradeType.MutatedQuantum: return upgMutatedQuanta;
+            case UpgradeType.MutatedElectron: return upgMutatedElectrons;
             case UpgradeType.Resonance: return upgResonance;
             case UpgradeType.AlkaliBlast: return upgAlkaliBlast;
             case UpgradeType.AlkaliRange: return upgAlkaliRange;
@@ -654,6 +689,13 @@ public partial class GameManager
             case UpgradeType.GroundState: return new Color(0.6f, 0.7f, 1f);
             case UpgradeType.Photoelectric: return new Color(1f, 0.95f, 0.55f);
             case UpgradeType.Resonance: return new Color(1f, 0.6f, 0.85f);
+            case UpgradeType.MutatedQuantum:
+            case UpgradeType.MutatedElectron: return MutantGreen;
+            case UpgradeType.ElectronShower: return Pickup.OrbColor;
+            case UpgradeType.CleanVacuum: return new Color(0.72f, 0.86f, 1f);
+            case UpgradeType.ConcentratedLight: return Pickup.Gold;
+            case UpgradeType.StableField: return Pickup.HeartColor;
+            case UpgradeType.NeutrinoFlux: return Pickup.NeutrinoColor;
             case UpgradeType.AlkaliBlast: return new Color(1f, 0.45f, 0.3f);
             case UpgradeType.AlkaliRange: return new Color(1f, 0.8f, 0.45f);
             case UpgradeType.AlkaliReload: return new Color(1f, 0.88f, 0.55f);

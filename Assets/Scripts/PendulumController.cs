@@ -6,8 +6,9 @@ using UnityEngine.InputSystem;
 /// The player: an atom's nucleus (the core), with electrons (balls) held on its orbitals.
 /// It moves by a pulse drive: wavefronts of energy pushed out behind it.
 ///
-/// Thruster: press on it and drag (like a joystick), or use WASD / arrow keys, to
-/// fly. It has momentum and drifts to a stop. Enemies that reach the thruster cost a life.
+/// Thruster: steered with the on-screen joystick (TouchStick, bottom right) or WASD / arrow keys.
+/// It has momentum and drifts to a stop. Enemies that reach the thruster cost a life.
+/// A tap on the atom tries to break into the next sector (PendulumController.Breach).
 ///
 /// Balls (electrons): added by Orb pickups and arranged in shells like electrons (2, then 8).
 /// Each always sits exactly on its shell's orbit; a rotating hub drives them round it, and only
@@ -49,10 +50,9 @@ public partial class PendulumController : MonoBehaviour
     public float pivotDrag = 1.1f;
     [Tooltip("Base top speed (upgradable).")]
     public float maxPivotSpeed = 6f;
-    [Tooltip("How close to the thruster (world units) a press must be to start dragging.")]
+    [Tooltip("How close to the atom's core (world units) a tap must be to break into the next sector.")]
     public float grabRadius = 1f;
-    [Tooltip("Drag distance (world units) that gives full thrust.")]
-    public float maxDragDistance = 1.4f;
+    [Tooltip("Joystick push (0..1 of its reach) below which it does nothing.")]
     public float dragDeadzone = 0.1f;
     [Tooltip("'Torque': extra acceleration that cancels motion you are steering away from (sharper turns/braking). Upgradable.")]
     public float counterThrust = 0f;
@@ -146,6 +146,7 @@ public partial class PendulumController : MonoBehaviour
         public Transform mount, barrel;
         public SpriteRenderer tube, muzzle, hub, glow;
         public float aim, cooldown, recoil, flash, appear;
+        public int shots;                 // fired so far (Critical Mass: every few is heavy)
     }
 
     class Ball
@@ -153,6 +154,7 @@ public partial class PendulumController : MonoBehaviour
         public int shell, hp;
         public Turret turret;      // Spaceship: an emitter riding on this electron (inner orbital)
         public bool halogenBond;   // Lab Electronegativity: one more hit it can take while the halogen's power is on
+        public bool mutated;       // Mutated Electron: bonds twice as strong, a little bigger, glowing green
         public float damageFlash;
         public float rockTimer;   // asteroid hit cooldown
         // Electrons are solid (see SolveContacts): dust and enemies stop or shove them along their
@@ -179,7 +181,7 @@ public partial class PendulumController : MonoBehaviour
     public float BallRadius => BallWorldSize * 0.45f;
     /// <summary>Ball diameter including the Bigger Balls upgrade.</summary>
     float BallWorldSize => ballSize * ballScale;
-    public bool CanBeHit => alive && !ShakingApart && invulTimer <= 0f;
+    public bool CanBeHit => alive && !ShakingApart && invulTimer <= 0f && !OffThePlane;
     public bool IsAlive => alive;
     /// <summary>Second Wind is building up (the core almost blows apart, then releases a wave).</summary>
     public bool SecondWinding => secondWinding;
@@ -228,8 +230,6 @@ public partial class PendulumController : MonoBehaviour
         }
     }
 
-    enum DragSource { None, Mouse, Touch }
-
     Vector2 pivotVel;
     Vector2 thrust;
     float invulTimer, hitFlash;
@@ -238,10 +238,6 @@ public partial class PendulumController : MonoBehaviour
     bool secondWinding;        // Second Wind: shaking apart, then a wave instead of the blast
     float secondWindT, secondWindDur;
     float meltdownT, crackleTimer, sparkTimer;
-
-    DragSource dragSource = DragSource.None;
-    int dragTouchId = -1;
-    Vector2 dragAnchorScreen, dragCurrentScreen;
 
     readonly List<Ball> balls = new List<Ball>();
     readonly List<Ball> shellScratch = new List<Ball>();
@@ -446,14 +442,20 @@ public partial class PendulumController : MonoBehaviour
         boostTimer -= dt;
 
         // Upgrade screen: the core is shown in the UI instead; the electrons fade out meanwhile.
-        presence = Mathf.MoveTowards(presence, upgradeHidden ? 0f : 1f, GameTime.UnscaledDeltaTime / 0.35f);
-        if (alive && pod.gameObject.activeSelf == upgradeHidden) pod.gameObject.SetActive(!upgradeHidden);
+        // Likewise once it has broken through into the next sector (until the next one starts).
+        bool hidden = upgradeHidden || breachPhase == BreachPhase.Gone;
+        presence = Mathf.MoveTowards(presence, hidden ? 0f : 1f, GameTime.UnscaledDeltaTime / 0.35f);
+        if (alive && pod.gameObject.activeSelf == hidden) pod.gameObject.SetActive(!hidden);
+
+        // Away (the title, or gone into the next sector until the upgrades): it stays exactly where it is.
+        if (Absent) { pivotVel = Vector2.zero; thrust = Vector2.zero; TouchStick.Release(); }
 
         // No input while paused, nor on the frame a click fired an Excited Atom ability.
-        if (alive && !ShakingApart && Time.timeScale > 0f && Time.frameCount != SuppressInputFrame) ReadInput();
-        else if (!alive || ShakingApart) { thrust = Vector2.zero; EndDrag(); }
+        if (alive && !ShakingApart && !Absent && Time.timeScale > 0f && Time.frameCount != SuppressInputFrame) ReadInput();
+        else if (!alive || ShakingApart) { thrust = Vector2.zero; TouchStick.Release(); }
         if (meltingDown) pivotVel *= Mathf.Exp(-4f * dt);   // grinds to a halt while it comes apart
         if (secondWinding && Time.timeScale > 0f) pivotVel *= Mathf.Exp(-4f * GameTime.UnscaledDeltaTime);   // real time: the world is in slow motion
+        BreachHold(dt);
 
         Simulate(dt);
         UpdateTurrets(dt);
@@ -467,6 +469,7 @@ public partial class PendulumController : MonoBehaviour
         if (meltingDown) UpdateMeltdown(dt);
         else if (secondWinding) UpdateSecondWind();
         UpdateNucleus(dt);
+        UpdateBreach(dt);
     }
 
 }

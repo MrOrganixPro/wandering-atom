@@ -98,7 +98,8 @@ public class Skin3D : MonoBehaviour
         if (info.tumble) body.localRotation = Quaternion.AngleAxis(tumblePhase + tumbleSpeed * Time.time, tumbleAxis);
         else if (!restingRotation) { body.localRotation = Quaternion.identity; restingRotation = true; }
         Vector3 p = transform.position;
-        body.position = depth != 0f ? View25D.AtDepth(p, p.z + depth) : p;
+        // (Off the plane, e.g. the atom lifting out of it to break into the next sector: along the ray through it.)
+        body.position = depth == 0f ? p : p.z == 0f ? View25D.AtDepth(p, p.z + depth) : View25D.AlongRay(p, p.z + depth);
 
         EnsureMaterials();
         Material mat = c.a >= 0.99f ? opaque : faded;

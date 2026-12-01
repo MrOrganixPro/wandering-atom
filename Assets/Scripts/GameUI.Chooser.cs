@@ -470,7 +470,7 @@ public partial class GameUI
             {
                 panelName.text = "???";
                 panelDesc.text = Loc.T("Not discovered yet. Meet it in a run, then research it in the Lab.",
-                                       "Henüz keşfedilmedi. Bir oyunda karşılaş, sonra Laboratuvarda araştır.");
+                                       "Henüz keşfedilmedi. Bir oyunda onunla karşılaş, sonra Laboratuvarda araştır.");
             }
         }
         panelName.style.color = tk.unlocked ? tk.color : WithAlpha(Color.white, 0.5f);

@@ -45,8 +45,9 @@ public partial class GameManager
         public Transform[] cloudT, coreT, bondXT, bondYT;
         public Vector3[] site;
         public float[] phase;
-        public bool placed;
-        public float lastX0, lastY0, lastSpacing, lastBondW, lastOpacity;
+        public bool placed, streaked;
+        public float lastX0, lastY0, lastSpacing, lastBondW, lastOpacity, lastZ, lastFade;
+        public Vector2 lastOffset;
     }
 
     static void CacheLayer(LatticeLayer L)
@@ -172,10 +173,10 @@ public partial class GameManager
         return sr;
     }
 
-    /// <summary>Half the visible size of the layer at depth z (+ = behind the plane).</summary>
+    /// <summary>Half the visible size of the layer at depth z (+ = behind the plane), from where the camera is.</summary>
     Vector2 LayerHalf(float z)
     {
-        float k = (camDistance + z) / Mathf.Max(0.01f, camDistance);
+        float k = Mathf.Max(0.02f, camDistance + z - camTravel) / Mathf.Max(0.01f, camDistance);
         return HalfExtents * k;
     }
 
@@ -188,14 +189,31 @@ public partial class GameManager
         return p + f * ((z - p.z) / f.z);
     }
 
+    /// <summary>
+    /// The view jumps by 'dz' along its travel to a place that looks the same (GameManager.Sector):
+    /// the near motes and the foam go with it, and its speed isn't counted as motion.
+    /// </summary>
+    void RebaseTravel(float dz)
+    {
+        camTravel += dz;
+        if (motes != null)
+            foreach (var m in motes) m.t.position += new Vector3(0f, 0f, dz);
+        if (foam != null)
+            foreach (var f in foam)
+            {
+                f.at.z += dz;
+                foreach (var sr in new[] { f.a, f.b, f.link, f.flash }) sr.transform.position += new Vector3(0f, 0f, dz);
+            }
+    }
+
     // ------------------------------------------------------------------ update
 
     void UpdateBackground(float udt)
     {
-        // The gradient stays fixed to the screen, far behind everything.
+        // The gradient stays fixed to the screen, far behind everything (wherever the view travels).
         if (bgGradient != null)
         {
-            const float z = 150f;
+            float z = 150f + camTravel;
             Vector2 h = LayerHalf(z);
             Vector2 c = LayerCenter(z);
             bgGradient.position = new Vector3(c.x, c.y, z);
@@ -211,22 +229,52 @@ public partial class GameManager
     {
         if (lattice == null) return;
         float s = Mathf.Max(1f, latticeSpacing);
-        foreach (var L in lattice)
+        int count = lattice.Length;
+        // Travelling (a breach, a new sector flying in): the layers stay where they are in the world
+        // and the view moves through them; a layer it passes goes round to the back (the lattice
+        // is endless in depth). The nearer the view comes, the closer layers may get before going
+        // round; each fades in at the back and out right in front of the camera; at speed its atoms
+        // stretch into streaks. At rest (no travel) the layers sit exactly as they were built.
+        float camZ = -camDistance + camTravel;
+        float w = Mathf.Clamp01(Mathf.Abs(camTravel) / Mathf.Max(0.01f, camDistance));
+        float zMin = camZ + Mathf.Lerp(latticeNear + camDistance, 1.5f, w);
+        float period = count * s;
+        float speed = Mathf.Abs(camTravelSpeed);
+        Vector3 camPos = cam != null ? cam.transform.position : new Vector3(viewCenter.x, viewCenter.y, camZ);
+        for (int l = 0; l < count; l++)
         {
+            var L = lattice[l];
+            float fade = L.fade;
+            if (camTravel == 0f)
+            {
+                L.z = latticeNear + l * s;
+                L.offset = (l % 2 == 1) ? new Vector2(s * 0.5f, s * 0.5f) : Vector2.zero;
+            }
+            else
+            {
+                L.z = zMin + Mathf.Repeat(latticeNear + l * s - zMin, period);
+                int idx = Mathf.RoundToInt((L.z - latticeNear) / s);   // body-centered: every other layer is shifted
+                L.offset = (idx & 1) == 1 ? new Vector2(s * 0.5f, s * 0.5f) : Vector2.zero;
+                float depthFade = Mathf.Lerp(1f, 0.28f, Mathf.Clamp01((L.z - zMin) / Mathf.Max(0.01f, (count - 1) * s)));
+                float edges = Mathf.Clamp01((L.z - zMin) / (s * 0.6f)) * Mathf.Clamp01((zMin + period - L.z) / (s * 0.6f));
+                fade = Mathf.Lerp(L.fade, depthFade * edges, w);
+            }
+
             // The grid of cells round where the view crosses this layer, snapped to the lattice.
             Vector2 c = LayerCenter(L.z) - L.offset;
             float x0 = (Mathf.Floor(c.x / s) - L.nx / 2) * s + L.offset.x;
             float y0 = (Mathf.Floor(c.y / s) - L.ny / 2) * s + L.offset.y;
-            float k = (camDistance + L.z) / Mathf.Max(0.01f, camDistance);   // how much farther than the plane
-            float bondW = 0.035f * k;                                        // bonds look equally thin at every depth
+            float k = (camDistance + L.z - camTravel) / Mathf.Max(0.01f, camDistance);   // how much farther than the plane is
+            float bondW = 0.035f * k;                                                  // bonds look equally thin at every depth
             if (L.coreT == null) CacheLayer(L);
             // Only the atoms' jiggle and the clouds' breathing change every frame. The sites, their
             // rhythm and the bonds' places change when the grid snaps a cell over; the cores' and
             // bonds' colors and the bonds' size only with the settings they come from.
-            bool moved = !L.placed || x0 != L.lastX0 || y0 != L.lastY0 || s != L.lastSpacing;
-            bool restyle = !L.placed || s != L.lastSpacing || bondW != L.lastBondW || backgroundOpacity != L.lastOpacity;
-            Color coreColor = WithA(LatticeCore, 0.55f * L.fade * backgroundOpacity);
-            Color bondColor = WithA(LatticeBond, 0.07f * L.fade * backgroundOpacity);
+            bool moved = !L.placed || x0 != L.lastX0 || y0 != L.lastY0 || s != L.lastSpacing || L.z != L.lastZ || L.offset != L.lastOffset;
+            bool restyle = !L.placed || s != L.lastSpacing || bondW != L.lastBondW || backgroundOpacity != L.lastOpacity || fade != L.lastFade;
+            Color coreColor = WithA(LatticeCore, 0.55f * fade * backgroundOpacity);
+            Color bondColor = WithA(LatticeBond, 0.07f * fade * backgroundOpacity);
+            bool streak = speed > 1f;
             for (int j = 0; j < L.ny; j++)
                 for (int i = 0; i < L.nx; i++)
                 {
@@ -249,7 +297,27 @@ public partial class GameManager
                     L.coreT[n].position = site + jig;
                     L.cloudT[n].position = site + jig * 0.6f;
                     float breathe = 0.85f + 0.15f * Mathf.Sin(t * 0.9f + ph);
-                    L.cloud[n].color = WithA(LatticeCloud, 0.085f * L.fade * breathe * backgroundOpacity);
+                    L.cloud[n].color = WithA(LatticeCloud, 0.085f * fade * breathe * backgroundOpacity);
+                    if (streak)
+                    {
+                        // Flying through: each atom smears along its path across the view (out from
+                        // the middle), longer the faster and the nearer it is.
+                        Vector2 d = (Vector2)site - (Vector2)camPos;
+                        float dz = Mathf.Max(0.5f, site.z - camPos.z);
+                        float len = Mathf.Min(14f, d.magnitude * speed * (1f / 30f) / dz);
+                        Quaternion along = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90f);
+                        L.coreT[n].rotation = along;
+                        L.coreT[n].localScale = new Vector3(0.55f, 0.55f + len, 1f);
+                        L.cloudT[n].rotation = along;
+                        L.cloudT[n].localScale = new Vector3(2.6f, 2.6f + len * 0.5f, 1f);
+                    }
+                    else if (L.streaked)
+                    {
+                        L.coreT[n].rotation = Quaternion.identity;
+                        L.coreT[n].localScale = Vector3.one * 0.55f;
+                        L.cloudT[n].rotation = Quaternion.identity;
+                        L.cloudT[n].localScale = Vector3.one * 2.6f;
+                    }
                     if (restyle)
                     {
                         L.core[n].color = coreColor;
@@ -260,7 +328,9 @@ public partial class GameManager
                     }
                 }
             L.placed = true;
+            L.streaked = streak;
             L.lastX0 = x0; L.lastY0 = y0; L.lastSpacing = s; L.lastBondW = bondW; L.lastOpacity = backgroundOpacity;
+            L.lastZ = L.z; L.lastOffset = L.offset; L.lastFade = fade;
         }
     }
 
@@ -315,7 +385,7 @@ public partial class GameManager
 
     void SpawnFoam(FoamPair f)
     {
-        float z = Random.Range(1.5f, 7f);
+        float z = Random.Range(1.5f, 7f) + Mathf.Max(0f, camTravel);   // (ahead of the view when it has travelled)
         Vector2 half = LayerHalf(z);
         Vector2 at = LayerCenter(z) + new Vector2(Random.Range(-half.x, half.x), Random.Range(-half.y, half.y));
         f.at = new Vector3(at.x, at.y, z);
@@ -338,6 +408,9 @@ public partial class GameManager
             Vector2 r = (Vector2)p - LayerCenter(p.z);
             if (r.x > half.x) p.x -= half.x * 2f; else if (r.x < -half.x) p.x += half.x * 2f;
             if (r.y > half.y) p.y -= half.y * 2f; else if (r.y < -half.y) p.y += half.y * 2f;
+            // The view travelling through them: passed ones go round in front again (and back).
+            float ahead = p.z - (-camDistance + camTravel);
+            if (ahead < 1f) p.z += 8f; else if (ahead > camDistance + 1f) p.z -= 8f;
             m.t.position = p;
         }
     }

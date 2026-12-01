@@ -162,6 +162,7 @@ public partial class GameUI
         float gdt = GameTime.UnscaledDeltaTime;
         UpdateGoalFlyers(gdt);
         UpdateGoalPips(starGoal, gm.StarsNeeded, gm.StarsCollected, gdt);
+        UpdatePhotonGoalState(st, gdt);
         // Quanta unlocked this level pulse until collected (for the first few seconds).
         int nq = gm.LevelQuanta, fresh = gm.NewQuantaThisLevel;
         bool glowing = st == GameManager.State.Playing && fresh > 0 && gm.LevelTime < 8f;
@@ -169,6 +170,9 @@ public partial class GameUI
                        glowing ? Mathf.Max(nq - fresh, gm.LevelCoins) : 0, glowing ? nq : 0);
         heartPips.Set(gm.MaxHealth, gm.Lives, Pickup.HeartColor, Faint);
         UpdateControlsHint(st);
+        UpdateJoystick(st);
+        UpdateBreachHint(st);
+        UpdateTemporaryRow(st);
 
         PendulumController pc = gm.Pendulum;
         if (pc == null) return;

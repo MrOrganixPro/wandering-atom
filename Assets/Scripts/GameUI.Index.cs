@@ -114,7 +114,8 @@ public partial class GameUI
                     name = GameManager.UpgradeTitle(u),
                     desc = gm.IndexDescription(u),
                     tag = GameManager.IsCharacter(u) ? Loc.T("CHARACTER", "KARAKTER")
-                        : GameManager.IsRare(u) ? Loc.T("RARE", "NADİR") : "",
+                        : GameManager.IsRare(u) ? Loc.T("RARE", "NADİR")
+                        : GameManager.IsTemporary(u) ? Loc.T("TEMPORARY", "GEÇİCİ") : "",
                     sprite = IconFor(u),
                     color = GameManager.UpgradeColor(u),
                 });
@@ -124,18 +125,18 @@ public partial class GameUI
         if (tab == 2)
         {
             Particle(list, PickupKind.Star, ProcSprites.Photon, Pickup.Gold, Loc.T("PHOTON", "FOTON"),
-                Loc.T("Collect enough of them to finish the level. More are needed deeper in.",
-                      "Bölümü bitirmek için yeterince topla. İlerledikçe daha fazlası gerekir."));
+                Loc.T("Collect them all to charge your atom, then tap it to break into the next sector. More are needed deeper in.",
+                      "Atomunu yüklemek için hepsini topla, sonra sonraki sektöre geçmek için ona dokun. İlerledikçe daha fazlası gerekir."));
             Particle(list, PickupKind.Orb, ProcSprites.Electron, Pickup.OrbColor, Loc.T("ELECTRON", "ELEKTRON"),
                 Loc.T("Becomes part of you: each one makes you a new element and shields your core. A bigger atom pulls more enemies.",
-                      "Senin parçan olur: her biri seni yeni bir elemente dönüştürür ve çekirdeğini korur. Büyük atom daha çok düşman çeker."));
+                      "Senin parçan olur: her biri seni yeni bir elemente dönüştürür ve çekirdeğini korur. Büyüyen atom daha çok düşman çeker."));
             Particle(list, PickupKind.Coin, ProcSprites.Quanta, Pickup.CoinColor, Loc.T("QUANTUM", "KUANTUM"),
-                Loc.T("Spend them on upgrades after the level. Each full energy level adds one more per level.",
-                      "Bölümden sonra geliştirmelere harca. Her dolu enerji seviyesi, seviye başına bir tane daha ekler."));
+                Loc.T("Spend them on upgrades after the sector. Each full energy level adds one more per sector.",
+                      "Sektörden sonra güçlendirmelere harca. Her dolu enerji seviyesi, sektör başına bir tane daha ekler."));
             Particle(list, PickupKind.Neutrino, ProcSprites.Neutrino, Pickup.NeutrinoColor, Loc.T("NEUTRINO", "NÖTRİNO"),
-                Loc.T("Rare and hard to catch. Keep them across levels.", "Nadir ve yakalaması zor. Bölümler arasında seninle kalır."));
+                Loc.T("Rare and hard to catch. Keep them across sectors.", "Nadir ve yakalaması zor. Sektörler arasında seninle kalır."));
             Particle(list, PickupKind.Heart, ProcSprites.Stability, Pickup.HeartColor, Loc.T("STABILITY", "KARARLILIK"),
-                Loc.T("Restores one point of stability, your life.", "Bir kararlılık puanı, yani can, geri verir."));
+                Loc.T("Restores one point of stability, your life.", "Bir kararlılık puanı (yani can) geri kazandırır."));
             return list;
         }
 
@@ -151,13 +152,13 @@ public partial class GameUI
             desc = Loc.T("Flies straight at you and steals an electron.", "Doğruca üstüne uçar ve bir elektron çalar.") });
         list.Add(new Entry { id = Codex.Enemy(EnemyType.Brute), sprite = ProcSprites.Alpha, color = brute, demo = Demo.Brute, attack = Attack.Ionizing,
             name = Loc.T("ALPHA PARTICLE", "ALFA PARÇACIĞI"),
-            desc = Loc.T("Slow, heavy, grows each level. Takes 2 electrons.", "Yavaş, ağır, her seviyede büyür. 2 elektron alır.") });
+            desc = Loc.T("Slow, heavy, grows each sector. Takes 2 electrons.", "Yavaş, ağır, her sektörde büyür. 2 elektron alır.") });
         list.Add(new Entry { id = Codex.Enemy(EnemyType.Missile), sprite = ProcSprites.Positron, color = missile, demo = Demo.Missile, attack = Attack.Destructive,
             name = Loc.T("POSITRON", "POZİTRON"),
-            desc = Loc.T("Homes in on you. Slip behind it to lose it.", "Peşine düşer. Arkasına geçip kurtul.") });
+            desc = Loc.T("Homes in on you. Slip behind it to lose it.", "Seni kovalar. Arkasına geçip onu atlat.") });
         list.Add(new Entry { id = Codex.Enemy(EnemyType.Flash), sprite = ProcSprites.Gamma, color = flash, demo = Demo.Flash, attack = Attack.Ionizing,
             name = Loc.T("GAMMA RAY", "GAMA IŞINI"),
-            desc = Loc.T("Aims, then strikes in a line. Move!", "Nişan alır, sonra bir çizgide vurur. Kaç!") });
+            desc = Loc.T("Aims, then strikes in a line. Move!", "Nişan alır, sonra düz bir çizgi boyunca vurur. Kaç!") });
         list.Add(new Entry { id = Codex.Enemy(EnemyType.Broken), sprite = ProcSprites.Isotope, color = broken, demo = Demo.Broken, attack = Attack.Ionizing,
             name = Loc.T("UNSTABLE ISOTOPE", "KARARSIZ İZOTOP"),
             desc = Loc.T("Leaps to where you just were. Keep moving!", "Az önce olduğun yere fırlar. Durma!") });

@@ -233,6 +233,7 @@ public partial class GameUI : MonoBehaviour
         heartMeter = MakeMeter(run, ProcSprites.Stability, Pickup.HeartColor);
         coinMeter = MakeMeter(run, ProcSprites.Quanta, Pickup.CoinColor);
         heartMeter.row.style.marginLeft = coinMeter.row.style.marginLeft = 10;
+        BuildTemporaryRow(left);   // the temporary upgrades at work, with their sectors left
 
         floatLayer = Layer(hud);
 
@@ -284,6 +285,8 @@ public partial class GameUI : MonoBehaviour
         SpeedArrowRow(speedFill, new Color(1f, 0.75f, 0.4f, 0.5f));
 
         BuildAbilityButton();
+        BuildJoystick();   // bottom right: steering
+        BuildBreachHint();
         BuildGuide();   // Noble Atom: just above the speed bar
 
         // First level of a run: the controls, until the player moves.
@@ -368,7 +371,7 @@ public partial class GameUI : MonoBehaviour
         pauseStrip.row.style.minHeight = 46;
 
         var buttonsCol = Column(pauseScreen, 50f);
-        Button(buttonsCol, ProcSprites.Arrow, Loc.T("RESUME", "DEVAM"), Pickup.OrbColor, true, () => gm.Resume());
+        Button(buttonsCol, ProcSprites.Arrow, Loc.T("RESUME", "DEVAM ET"), Pickup.OrbColor, true, () => gm.Resume());
         Button(buttonsCol, ProcSprites.TurnArrow, Loc.T("RESTART", "YENİDEN BAŞLA"), Color.white, false, () => gm.RetryLevel());
         Button(buttonsCol, ProcSprites.IndexTable, Loc.T("INDEX", "DİZİN"), Pickup.Gold, false, () => OpenIndex());
         Button(buttonsCol, null, Loc.T("MENU", "MENÜ"), Dim, false, () => gm.QuitToTitle());
@@ -415,7 +418,7 @@ public partial class GameUI : MonoBehaviour
         newRunColumn = Box(gameOverButtons);
         newRunColumn.style.alignItems = Align.Center;
         newRunColumn.style.marginLeft = newRunColumn.style.marginRight = 16;
-        Button(newRunColumn, ProcSprites.Arrow, Loc.T("LEVEL 1", "SEVİYE 1"), Color.white, false, () => gm.NewRun()).root.style.marginTop = 13;
+        Button(newRunColumn, ProcSprites.Arrow, Loc.T("SECTOR 1", "SEKTÖR 1"), Color.white, false, () => gm.NewRun()).root.style.marginTop = 13;
 
         var labCol = Box(gameOverButtons);
         labCol.style.alignItems = Align.Center;
@@ -462,7 +465,7 @@ public partial class GameUI : MonoBehaviour
                 {
                     float t = gm.LevelTime;
                     float a = Mathf.Clamp01(Mathf.Min(t / 0.3f, (2.5f - t) / 0.6f));
-                    introLevel.text = Loc.T("LEVEL ", "SEVİYE ") + gm.Level;
+                    introLevel.text = Loc.T("SECTOR ", "SEKTÖR ") + gm.Level;
                     introLevel.style.opacity = a;
                     introStars.Set(gm.StarsNeeded, gm.StarsNeeded, Pickup.Gold, Pickup.Gold);
                     introStars.row.style.opacity = a;
@@ -480,7 +483,7 @@ public partial class GameUI : MonoBehaviour
             {
                 float a = Mathf.Clamp01(gm.StateTime / 0.3f);
                 completeScreen.style.backgroundColor = new Color(0f, 0f, 0.02f, 0.3f * a);
-                completeTitle.text = Loc.T("LEVEL ", "SEVİYE ") + gm.Level;
+                completeTitle.text = Loc.T("SECTOR ", "SEKTÖR ") + gm.Level;
                 completeTitle.style.opacity = a;
                 completeCheck.style.opacity = a;
                 int coins = gm.LevelCoins;
@@ -496,8 +499,8 @@ public partial class GameUI : MonoBehaviour
                 float a = Mathf.Clamp01(gm.StateTime / 0.5f);
                 gameOverScreen.style.backgroundColor = new Color(0.03f, 0f, 0.02f, 0.6f * a);
                 gameOverScreen.style.opacity = a;
-                gameOverLevel.text = Loc.T("LEVEL ", "SEVİYE ") + gm.Level;
-                retryButton.label.text = Loc.T("LEVEL ", "SEVİYE ") + gm.Level;
+                gameOverLevel.text = Loc.T("SECTOR ", "SEKTÖR ") + gm.Level;
+                retryButton.label.text = Loc.T("SECTOR ", "SEKTÖR ") + gm.Level;
                 UpdatePayout();
                 Show(gameOverButtons, gm.StateTime > 0.8f);
                 Show(newRunColumn, gm.Level > 1);

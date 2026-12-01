@@ -63,6 +63,8 @@ public partial class GameManager
     void StartLevel(int l, bool hardReset)
     {
         level = Mathf.Max(1, l);
+        BeginTemporarySector(hardReset);   // the temporary upgrades still to come go to work (none on a fresh run)
+        ResetBreachSequence();
         hurtThisLevel = false;
         levelFlawless = false;
         teaching = false;
@@ -86,7 +88,7 @@ public partial class GameManager
         }
         levelCoins = 0;
         float find = FindMultiplier;   // the Lonely Ion finds twice as much
-        heartAvailable = Random.value < heartChancePerLevel * find;
+        heartAvailable = Random.value < heartChancePerLevel * find * (TemporaryActive(UpgradeType.StableField) ? 4f : 1f);   // (Stable Field: 4x)
         heartTimer = Random.Range(heartMinInterval, heartMaxInterval);
         // Lab Stabilizers: a level that starts below max stability may have a stability point
         // lying around from the start (+5% per level of research).
@@ -96,11 +98,13 @@ public partial class GameManager
             heartTimer = 0.5f;
         }
         neutrinoPickupPending = Random.value < (neutrinoPickupChance + Lab.NeutrinoPickupPerLevel * Lab.Level(LabPerk.NeutrinoPickup)) * find;
+        if (TemporaryActive(UpgradeType.NeutrinoFlux)) neutrinoPickupPending = true;   // Neutrino Flux: one every sector
         neutrinoPickupTimer = Random.Range(neutrinoPickupDelay.x, neutrinoPickupDelay.y);
         // Lab Ghost Trail: the Lonely Ion always gets one more neutrino drifting through the level.
         ionNeutrinoTimer = character == Character.Challenger && Lab.Has(LabPerk.IonNeutrino)
             ? Random.Range(neutrinoPickupDelay.x * 0.5f, neutrinoPickupDelay.y * 0.6f) : -1f;
         starsNeeded = StarsForLevel(level);
+        if (TemporaryActive(UpgradeType.ConcentratedLight)) starsNeeded = (starsNeeded + 1) / 2;   // half, rounded up (7 -> 4)
         starsCollected = 0;
         starsSpawned = 0;
         levelTime = 0f;
@@ -108,6 +112,7 @@ public partial class GameManager
         Time.timeScale = 1f;
 
         ClearPickups();
+        if (TemporaryActive(UpgradeType.CleanVacuum)) ClearHazards();   // Clean Vacuum: nothing drifting about
         if (hardReset)
         {
             ParticleBursts.ClearAll();
@@ -128,7 +133,7 @@ public partial class GameManager
         // A fixed number of orbs, all placed at the start. The Lonely Ion holds none, but still
         // gets them: a Recycler can turn them into quanta or stability.
         if (pendulum.Capacity > 0 || character == Character.Challenger)
-            for (int i = 0, n = OrbsForLevel(level); i < n; i++)
+            for (int i = 0, n = OrbsForLevel(level) * (TemporaryActive(UpgradeType.ElectronShower) ? 2 : 1); i < n; i++)   // (Electron Shower: 2x)
                 orbs.Add(SpawnPickup(PickupKind.Orb, orbMinDistance, orbMaxDistance));
 
         levelStartCoinProgress = coinRecycleProgress;
@@ -271,6 +276,7 @@ public partial class GameManager
         ParticleBursts.ClearAll();
         ResetUpgrades();
         pendulum.ResetState(true);
+        ResetBreachSequence();
         lives = MaxHealth;
         SetState(State.Title);
     }

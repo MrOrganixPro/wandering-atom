@@ -181,7 +181,7 @@ public class EnemyMover : MonoBehaviour
                 break;
         }
 
-        glow = Child("Glow", ProcSprites.Glow, new Color(color.r, color.g, color.b, 0.4f), 19, bodyScale * 2.3f);
+        glow = Child("Glow", ProcSprites.Glow, new Color(color.r, color.g, color.b, 0.4f), 19, bodyScale * GlowSize);
         bodySR = Child("Body", bodySprite, color, 20, bodyScale);
         body = bodySR.transform;
         Skin3D.Add(bodySR);
@@ -673,6 +673,10 @@ public class EnemyMover : MonoBehaviour
 
     // -------------------------------------------------------- broken thruster
 
+    /// <summary>How wide an enemy's light is (times its body): the unstable isotope's is bigger, so it stands out.</summary>
+    float GlowSize => type == EnemyType.Broken ? IsotopeGlowSize : 2.3f;
+    const float IsotopeGlowSize = 4f;
+
     void UpdateBroken(float dt, PendulumController pc)
     {
         Vector2 pos = transform.position;
@@ -711,10 +715,11 @@ public class EnemyMover : MonoBehaviour
         float charge = gaveUp ? 0f : Mathf.Clamp01(1f - pushTimer / Mathf.Min(0.45f, brokenPushInterval));
         bool flicker = charge > 0f && Mathf.Repeat(age * 22f, 1f) < 0.5f;
         core.color = Color.Lerp(Color.Lerp(color, Color.white, 0.6f), Color.white, flicker ? charge : charge * 0.4f);
-        glow.color = new Color(color.r, color.g, color.b, (gaveUp ? 0.2f : 0.35f) + 0.4f * charge);
-
         // Push kick: the hull jolts forward and squashes.
         kick = Mathf.MoveTowards(kick, 0f, dt * 5f);
+        // Its light: wide, swelling as it charges and flaring with each push.
+        glow.color = new Color(color.r, color.g, color.b, (gaveUp ? 0.25f : 0.45f) + 0.35f * charge + 0.2f * kick);
+        glow.transform.localScale = Vector3.one * bodyScale * IsotopeGlowSize * (1f + 0.15f * charge + 0.35f * kick);
         body.localScale = new Vector3(bodyScale * (1f + 0.25f * kick), bodyScale * (1f - 0.15f * kick), 1f);
 
         // Damaged engine: smoke while coasting, sparks now and then.
@@ -773,6 +778,37 @@ public class EnemyMover : MonoBehaviour
             ParticleBursts.Emit(back, v, c, Random.Range(0.08f, 0.16f), Random.Range(0.2f, 0.4f));
         }
         Sfx.Play("sputter", Mathf.Lerp(0.25f, 0.5f, strength));
+        Discharge(pos, strength);
+    }
+
+    /// <summary>
+    /// An unstable isotope's push gives off a small energy discharge: a few jagged arcs crackling
+    /// out of it, a small shockwave and sparks, so every move it makes is seen.
+    /// </summary>
+    void Discharge(Vector2 pos, float strength)
+    {
+        Color arc = Color.Lerp(color, Color.white, 0.55f);
+        int arcs = strength > 0.5f ? 3 : 2;
+        float baseAngle = Random.Range(0f, 360f);
+        for (int i = 0; i < arcs; i++)
+        {
+            float a = (baseAngle + i * 360f / arcs + Random.Range(-25f, 25f)) * Mathf.Deg2Rad;
+            Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            Vector2 side = new Vector2(-dir.y, dir.x);
+            float len = Random.Range(0.6f, 1f) * (0.6f + 0.4f * strength) + radius;
+            var pts = new List<Vector2>(6);
+            for (int k = 0; k <= 5; k++)
+            {
+                float f = k / 5f;
+                float jag = k == 0 ? 0f : Random.Range(-0.13f, 0.13f) * (1f - f * 0.3f);
+                pts.Add(pos + dir * (radius * 0.6f + len * f) + side * jag);
+            }
+            ZapBolt.Spawn(pts, arc);
+        }
+        ShockRing.Spawn(pos, radius + 0.55f + 0.35f * strength, arc);
+        for (int i = 0; i < 6; i++)
+            ParticleBursts.Emit(pos, Random.insideUnitCircle.normalized * Random.Range(2.5f, 5f), arc, Random.Range(0.04f, 0.07f), 0.2f, 3f);
+        Sfx.Play("zap", Mathf.Lerp(0.12f, 0.22f, strength));
     }
 
     // ---------------------------------------------------------------- missile
