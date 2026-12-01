@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 /// small animated picture above the text (GameUI.StoryArt); the music fades back in once it is
 /// over. The crash: "And then" is typed out letter by letter, the screen goes white with the
 /// blast, and "It crashed." fades in as the white clears. Plays the first time the player presses PLAY (then the run
-/// starts), and again from the title's STORY button. Space / Enter / click shows the whole beat, then moves on; Esc skips it all.
+/// starts), and again from the title's STORY button. A click shows the whole beat, then moves on; SKIP skips it all.
 /// </summary>
 public partial class GameUI
 {

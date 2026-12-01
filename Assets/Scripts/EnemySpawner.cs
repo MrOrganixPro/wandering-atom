@@ -180,7 +180,6 @@ public class EnemySpawner : MonoBehaviour
     Rain rain;
     float rainClock, rainAt, rainSide;
     int rainSpawned, rainTotal;
-    public bool GammaRainActive => rain == Rain.Warning || rain == Rain.Raining;
     readonly List<GameObject> enemies = new List<GameObject>();
     readonly List<GameObject> warnings = new List<GameObject>();
 

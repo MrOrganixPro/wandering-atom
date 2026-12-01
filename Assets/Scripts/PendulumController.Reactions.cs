@@ -370,21 +370,6 @@ public partial class PendulumController
         OnHitReaction();
     }
 
-    /// <summary>Destroys the thruster and all balls (game over).</summary>
-    public void Kill()
-    {
-        if (!alive) return;
-        alive = false;
-        meltingDown = false;
-        secondWinding = false;
-        pod.localPosition = Vector3.zero;
-        EndDrag();
-        ParticleBursts.Burst(PivotPosition, podColor, 40, 10f, 0.35f, 1.1f);
-        ParticleBursts.Burst(PivotPosition, driveColor, 20, 7f, 0.3f, 0.8f);
-        ClearBalls(true);
-        pod.gameObject.SetActive(false);
-    }
-
     /// <summary>
     /// Prepares for a run. hard = stop moving and remove all balls (after dying / from the
     /// title); otherwise keep balls and motion. The thruster keeps its world position.

@@ -76,7 +76,7 @@ public static partial class Sfx
         clips["recycleStability"] = RecycleMerge(false); // ...or into stability
         clips["whoosh"] = Whoosh();              // the moving upgrades' animation
         clips["ionWhirl"] = IonWhirl();          // Lonely Ion's animation
-        clips["buzz"] = NeonBuzz();              // the selection screen's info panel switching on                    // an ability armed: was "charge", which outlasted quick aims
+        clips["buzz"] = NeonBuzz();              // the selection screen's info panel switching on
         clips["positronium"] = Positronium();   // used to be "charge", which outlasted the spiral
         clips["annihilate"] = Annihilate();      // used to be "zap"
         clips["heal"] = Heal();                  // these five used to be "orb" too

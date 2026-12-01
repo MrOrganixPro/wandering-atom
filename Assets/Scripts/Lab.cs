@@ -11,7 +11,7 @@ public enum LabPerk
     RareChance, CharacterChance, UnlockHydrogen, UnlockArgon, UnlockRadium,
     // Discoveries: two upgrades per character, growing out of its unlock
     IonQuanta, IonNeutrino, NobleDash, NobleBlast, RadiantSides, RadiantWaves,
-    // Discoveries: the later characters (their own upgrades are still to come). Saved by name: only append.
+    // Discoveries: the later characters (their own upgrades are further down). Saved by name: only append.
     UnlockConductive, UnlockHalogen, UnlockAlkali,
     // The Excited Atom (it took over NobleDash / NobleBlast, which keep their saved names),
     // and the Noble Atom's own two upgrades.
@@ -385,13 +385,4 @@ public static class Lab
         return true;
     }
 
-    public static bool AnyCharacterUnlocked
-    {
-        get
-        {
-            foreach (var c in Characters)
-                if (CharacterUnlocked(c)) return true;
-            return false;
-        }
-    }
 }

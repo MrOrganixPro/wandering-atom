@@ -7,7 +7,7 @@ using UnityEngine.UIElements;
 /// The Index: every power-up, enemy and particle, "?" until the player has met it (see Codex).
 /// Power-ups show their card art and text; enemies also play a small looping demo of what
 /// they do on the field (thruster with its orbiting orbs, the enemy coming at it).
-/// Opened from the title and pause screens (button or I), closed with Esc / Back.
+/// Opened from the title and pause screens, closed with its BACK button.
 /// </summary>
 public partial class GameUI
 {
@@ -424,27 +424,6 @@ public partial class GameUI
         Radius(line, 1);
     }
 
-    /// <summary>
-    /// Arrow keys up/down: the nearest tile in the next row that way (rows differ in length now,
-    /// split up by the class titles), so it goes where it looks like it should.
-    /// </summary>
-    int TileAbove(int from, int dir)
-    {
-        if (from < 0 || from >= tiles.Count) return from;
-        Rect a = tiles[from].worldBound;
-        int best = from;
-        float bestRow = float.MaxValue, bestX = float.MaxValue;
-        for (int k = 0; k < tiles.Count; k++)
-        {
-            Rect b = tiles[k].worldBound;
-            float dy = (b.center.y - a.center.y) * dir;
-            if (dy < a.height * 0.5f) continue;   // not in a row that way
-            float dx = Mathf.Abs(b.center.x - a.center.x);
-            if (dy < bestRow - 1f || (Mathf.Abs(dy - bestRow) <= 1f && dx < bestX)) { bestRow = dy; bestX = dx; best = k; }
-        }
-        return best;
-    }
-
     /// <summary>Tiles: the selected one stands out; the one under the pointer is lit a little.</summary>
     void StyleTiles()
     {
@@ -457,13 +436,6 @@ public partial class GameUI
             Color edge = on ? Color.white : WithAlpha(en.Seen ? en.color : Color.white, hover ? 0.7f : 0.25f);
             Border(tiles[k], on ? 3f : hover ? 2f : 1.5f, edge);
         }
-    }
-
-    /// <summary>Selects from the keyboard, scrolling the list so the tile is on show.</summary>
-    void SelectInView(int i)
-    {
-        Select(i);
-        if (selected >= 0 && selected < tiles.Count) indexScroll.ScrollTo(tiles[selected]);
     }
 
     void Select(int i, bool force = false)

@@ -10,7 +10,7 @@ using UnityEngine;
 ///    Upgrades: Stronger Pull, Wider Grasp, Radical Snatch.
 ///  - Alkali metal (Li, Na, K, Rb, Cs, Fr): its outermost electron glows differently and can be
 ///    thrown with the ability button (see GameManager.Abilities and AlkaliShot).
-///    Upgrades: Bigger Blast, Longer Throw, Wider Path, Quick Recovery.
+///    Upgrades: Bigger Blast, Longer Throw, Quick Recovery.
 /// And the Conductive character: conductivity builds up over time (to 5). An electron it would
 /// lose becomes a zap instead (1 conductivity), hopping between enemies for 1 damage each. One tick
 /// past full makes it overcharged: the next enemy that comes close is zapped for free.
@@ -173,8 +173,6 @@ public partial class GameManager
     /// <summary>Noble Atom with a full outer shell (its electron count is a noble gas).</summary>
     public bool IsNobleForm => character == Character.Sluggish && pendulum != null && pendulum.IsAlive
                                && Elements.IsNoble(pendulum.ElectronTotal);
-    /// <summary>The bonds can't be broken right now (full shell, or still lingering after it).</summary>
-    public bool NobleUnbreakable => pendulum != null && pendulum.NobleBond > 0f;
     /// <summary>Lingering Nobility: how much of the lingering time is left (0..1).</summary>
     public float NobleLinger01 => nobleLingerTime > 0f ? Mathf.Clamp01(nobleLinger / nobleLingerTime) : 0f;
 

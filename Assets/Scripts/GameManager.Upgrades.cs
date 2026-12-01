@@ -120,7 +120,6 @@ public partial class GameManager
     public static bool IsEssential(UpgradeType u) =>
         u == UpgradeType.Heal || u == UpgradeType.MaxHealth || u == UpgradeType.Speed
         || u == UpgradeType.Torque || u == UpgradeType.Orbital;
-    public static bool IsExtra(UpgradeType u) => TierOf(u) == UpgradeTier.Normal && !IsEssential(u);
 
 
     /// <summary>Every normal upgrade that may be offered right now: Essentials and Extras.</summary>

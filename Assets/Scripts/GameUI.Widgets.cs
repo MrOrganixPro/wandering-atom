@@ -137,7 +137,7 @@ public partial class GameUI
         return e;
     }
 
-    /// <summary>Big clickable menu button: icon, label and the keyboard key that does the same.</summary>
+    /// <summary>Big clickable menu button: icon and label (see Button).</summary>
     const int ButtonTrail = 8;   // the hover electron's trail dots (the back ones only show when it streaks)
 
     // The hover electron's speed: it bursts in blazing, cools down, then keeps the normal pace.

@@ -59,12 +59,7 @@ public static class ProcMeshes
         {
             case "Electron": case "Positron": return New(Sphere(0.48f, 18, 28), true, false, 0.55f);
             case "Ball": return New(Sphere(0.48f, 14, 22), false, false, 0.45f);
-            case "Spiky": return New(SpikyBall(), true, true, 0.35f);
-            case "Brute": return New(BruteBall(), true, true, 0.25f);
-            case "Dart": return New(Flat(Lathe(new[] { V(0.475f, 0f), V(0f, 0.21f), V(-0.475f, 0f) }, 4, true)), true, false, 0.4f);
             case "Shard": return New(Flat(Shard()), true, false, 0.4f);
-            case "Missile": return New(Missile(), true, false, 0.35f);
-            case "BrokenThruster": return New(BrokenThruster(), true, false, 0.25f);
             case "Alpha":
             {
                 // Alpha particle: two protons (pink) and two neutrons (purple), each a solid ball in
@@ -191,8 +186,6 @@ public static class ProcMeshes
         return b;
     }
 
-    static Builder Lathe(Vector2[] profile, int sides, bool diamond) => LatheB(profile, sides, diamond);
-
     /// <summary>Unwelds every triangle, so a low-poly shape gets crisp facets.</summary>
     static Mesh Flat(Builder b)
     {
@@ -253,68 +246,10 @@ public static class ProcMeshes
 
     // ------------------------------------------------------------------ shapes
 
-    static Mesh SpikyBall()
-    {
-        // A mine: a ball with 8 spikes round its rim (as the sprite has) plus two toward and away from the camera.
-        var spikes = new List<Vector3>();
-        for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4f; spikes.Add(new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f)); }
-        spikes.Add(Vector3.forward); spikes.Add(Vector3.back);
-        return SphereB(d =>
-        {
-            float s = 0f;
-            foreach (var k in spikes) s = Mathf.Max(s, Mathf.Pow(Mathf.Max(0f, Vector3.Dot(d, k)), 60f));
-            return 0.3f + 0.18f * s;
-        }, 36, 56).ToMesh(true);
-    }
-
-    static Mesh BruteBall()
-    {
-        // Heavy armored ball with blunt studs all over.
-        var studs = new List<Vector3>();
-        const int N = 22;
-        for (int i = 0; i < N; i++)
-        {
-            float y = 1f - 2f * (i + 0.5f) / N, r = Mathf.Sqrt(1f - y * y), a = i * 2.39996f;
-            studs.Add(new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r));
-        }
-        return SphereB(d =>
-        {
-            float s = 0f;
-            foreach (var k in studs) s = Mathf.Max(s, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.93f, 0.985f, Vector3.Dot(d, k))));
-            return 0.4f + 0.055f * s;
-        }, 28, 44).ToMesh(true);
-    }
-
     static Builder Shard()
     {
         // A three-sided blade: sharp tip at +x, wide notched back.
         return LatheB(new[] { V(0.475f, 0f), V(0.1f, 0.15f), V(-0.2f, 0.27f), V(-0.12f, 0.08f), V(-0.33f, 0f) }, 3, true);
-    }
-
-    static Mesh Missile()
-    {
-        var b = new Builder();
-        b.Add(LatheB(new[] { V(0.46f, 0f), V(0.4f, 0.03f), V(0.32f, 0.065f), V(0.25f, 0.085f), V(-0.3f, 0.085f), V(-0.3f, 0f) }, 16, false),
-              Vector3.zero, Quaternion.identity, Vector3.one);
-        // Four fins at the back.
-        var fin = Flat(LatheB(new[] { V(-0.15f, 0f), V(-0.39f, 0.2f), V(-0.39f, 0f) }, 2, true));
-        var finB = new Builder();
-        finB.v.AddRange(fin.vertices); finB.n.AddRange(fin.normals); finB.t.AddRange(fin.triangles);
-        for (int i = 0; i < 4; i++)
-            b.Add(finB, Vector3.zero, Quaternion.Euler(45f + i * 90f, 0f, 0f), new Vector3(1f, 1f, 0.12f));
-        return b.ToMesh();
-    }
-
-    static Mesh BrokenThruster()
-    {
-        var b = new Builder();
-        // Dented pod.
-        b.Add(SphereB(d => 0.275f - 0.04f * Mathf.Pow(Mathf.Max(0f, Vector3.Dot(d, new Vector3(0.6f, 0.78f, -0.2f).normalized)), 6f), 20, 30),
-              new Vector3(0.06f, 0f, 0f), Quaternion.identity, Vector3.one);
-        // Bent engine bell at the back.
-        b.Add(LatheB(new[] { V(-0.12f, 0.06f), V(-0.175f, 0.08f), V(-0.3f, 0.15f), V(-0.42f, 0.23f), V(-0.41f, 0.2f), V(-0.3f, 0.12f) }, 16, false),
-              new Vector3(0f, -0.02f, 0f), Quaternion.Euler(0f, 0f, 8f), Vector3.one);
-        return b.ToMesh();
     }
 
     /// <summary>Packed nucleons: each (x, y, z, brightness) a ball of radius r.</summary>

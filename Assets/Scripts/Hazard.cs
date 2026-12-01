@@ -6,9 +6,10 @@ public enum HazardType { Asteroid, GravityWell }
 /// <summary>
 /// Environmental hazards. They drift in from off-screen with NO warning.
 ///
-/// Asteroid:    huge, indestructible, slow. Crushes any ball it touches (ignores armor),
-///              costs the thruster a heart and bounces it away, and destroys enemies that
-///              fly into it (so it can be used as cover).
+/// Asteroid:    a dust grain: big, indestructible, slow. Solid to electrons (they're held
+///              against it on their orbit, and take a hit now and then while touching; armor
+///              counts), costs the thruster a heart and bounces it away, and destroys enemies
+///              that fly into it (so it can be used as cover).
 /// GravityWell: pulls the thruster, its balls and enemies toward it. Its core crushes
 ///              balls/enemies and hurts the thruster (which is flung back out).
 /// </summary>

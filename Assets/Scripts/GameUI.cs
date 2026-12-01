@@ -5,14 +5,15 @@ using UnityEngine.UIElements;
 /// <summary>
 /// HUD and menus, built in code with UI Toolkit (no UXML / USS / PanelSettings assets needed).
 /// Everything is laid out in a 1280x720 reference space that scales with the screen height.
-/// Visual first: counts are shown as rows of icons (pips), menus as big buttons with key hints.
+/// Visual first: counts are shown as rows of icons (pips), menus as big buttons (no keyboard
+/// shortcuts: only Space, for the ability).
+/// The class is split over GameUI.*.cs, one file per screen or part.
 /// Reads its data from GameManager every frame and calls back through its public actions.
 /// Created by GameManager.
 /// </summary>
 [DefaultExecutionOrder(200)]
 public partial class GameUI : MonoBehaviour
 {
-    public const string GameName = "WANDERING ATOM";
 
     static readonly Color Dim = new Color(1f, 1f, 1f, 0.6f);
     static readonly Color Faint = new Color(1f, 1f, 1f, 0.15f);

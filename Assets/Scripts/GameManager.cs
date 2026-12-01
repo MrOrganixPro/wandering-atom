@@ -102,7 +102,7 @@ public partial class GameManager : MonoBehaviour
     public float levelCompleteDelay = 2.5f;
 
     [Header("Orbs (each adds a ball; all spawn at level start)")]
-    [Tooltip("Orbs on level 1 and 2 (before the Sluggish multiplier).")]
+    [Tooltip("Orbs on the first levels (before the Excited Atom's multiplier).")]
     public int orbsPerLevel = 3;
     [Tooltip("One more orb spawns per level every this many levels (levels 4, 8, 12, ...).")]
     public int levelsPerExtraOrb = 4;
@@ -270,7 +270,7 @@ public partial class GameManager : MonoBehaviour
     readonly List<Pickup> orbs = new List<Pickup>();
     readonly List<Pickup> extras = new List<Pickup>();   // coins + hearts
 
-    // Upgrades (saved).
+    // Upgrades taken this run.
     int upgMaxHealth, upgSpeed, upgTorque, upgOrbitals, upgBallArmor;
     int upgBallSize, upgPickupRange, upgRepel, upgBooster, upgRegen;
     int upgFireRate, upgTurretRange;
@@ -351,13 +351,10 @@ public partial class GameManager : MonoBehaviour
     float FindMultiplier => character == Character.Challenger ? ionFindMultiplier : 1f;
     /// <summary>Neutrinos earned by the level just completed (flawless and/or the Lonely Ion's free one).</summary>
     public int LevelNeutrinos { get; private set; }
-    public bool IsLonelyIon => character == Character.Challenger;
     /// <summary>Quanta placed in the current level (CoinsPerLevel when it started).</summary>
     public int LevelQuanta => levelQuanta;
     /// <summary>How many of this level's quanta are new (just earned by filling an energy level).</summary>
     public int NewQuantaThisLevel => newQuanta;
-    /// <summary>Energy levels (shells) filled with electrons so far this run.</summary>
-    public int ShellsFilled => shellsFilled;
     /// <summary>The game is frozen on the "energy level complete" lesson (first time ever).</summary>
     public bool Teaching => teaching;
     public float TeachTime => teachTime;
@@ -434,17 +431,6 @@ public partial class GameManager : MonoBehaviour
         return caps.ToArray();
     }
 
-    public static int ShellsFor(int orbitals) => ShellLayoutFor(orbitals).Length;
-
-    /// <summary>Shells completely filled with slots (the first one always is).</summary>
-    public static int FullShellsFor(int orbitals)
-    {
-        int[] caps = ShellLayoutFor(orbitals);
-        int full = 0;
-        for (int s = 0; s < caps.Length; s++) if (caps[s] >= Elements.ShellSize(s)) full++;
-        return full;
-    }
-
     float[] ShellLengthsFor(int count)
     {
         var lens = new float[count];
@@ -485,12 +471,10 @@ public partial class GameManager : MonoBehaviour
     /// <summary>Changes every time a new set of upgrade cards is rolled.</summary>
     public int OfferVersion => offerVersion;
     public int MysteryIndex => mysteryIndex;
-    public float MysteryRevealTime => mysteryRevealTime;
     public int ChoiceIndex => choiceIndex;
     /// <summary>Picks paid for with coins this round (refund picks come after these).</summary>
     public int CoinChoices => choiceTotal;
     public int RefundTotal => refundTotal;
-    public int NextLevelStars => StarsForLevel(level + 1);
 
     // Upgrade screen timing: each quantum of a round plays faster than the one before.
     /// <summary>1 for the first quantum of a round, then faster (smaller) for each further one.</summary>

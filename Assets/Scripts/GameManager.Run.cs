@@ -50,7 +50,7 @@ public partial class GameManager
         return baseStarsPerLevel + (l + every - 1) / every;
     }
 
-    /// <summary>+1 orb at levels 3, 6, 9, ... (default); the Excited Atom multiplies the total.</summary>
+    /// <summary>orbsPerLevel, +1 every levelsPerExtraOrb levels, + the Lab's extra electrons; the Excited Atom multiplies the total.</summary>
     int OrbsForLevel(int l)
     {
         int n = orbsPerLevel + l / Mathf.Max(1, levelsPerExtraOrb) + Lab.Level(LabPerk.ExtraElectrons);

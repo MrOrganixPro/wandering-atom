@@ -240,18 +240,6 @@ public static class ProcSprites
         return Gray(v, a);
     });
 
-    /// <summary>Elongated diamond (points along +x) for fast enemies.</summary>
-    public static Sprite Dart => Build("Dart", 128, 128, 128f, (x, y) =>
-    {
-        float d = Mathf.Abs(x) / 0.95f + Mathf.Abs(y) / 0.42f;
-        float inside = (1f - d) * 0.42f;
-        float a = AA(inside, 0.02f);
-        float v = 0.5f + 0.5f * Mathf.Clamp01(1f - d);
-        if (inside < 0.05f) v *= 0.6f;
-        if (Mathf.Abs(y) < 0.04f && x > -0.6f) v += 0.3f;   // ridge
-        return Gray(v, a);
-    });
-
     /// <summary>Small fast enemy: notched shard pointing toward +x.</summary>
     public static Sprite Shard => Build("Shard", 128, 128, 128f, (x, y) =>
     {
@@ -265,95 +253,6 @@ public static class ProcSprites
         if (inside < 0.04f) v *= 0.6f;                              // dark rim
         if (ay < 0.035f && x > -0.2f) v += 0.35f;                   // bright spine
         return Gray(v, a);
-    });
-
-    /// <summary>
-    /// Broken Thruster pointing toward +x: round dented pod with a cracked hull and a wide,
-    /// bent engine bell at the back.
-    /// </summary>
-    public static Sprite BrokenThruster => Build("BrokenThruster", 128, 128, 128f, (x, y) =>
-    {
-        // Pod: a circle with a dent on the upper-front.
-        Vector2 c = new Vector2(0.12f, 0f);
-        float r = Vector2.Distance(new Vector2(x, y), c);
-        float th = Mathf.Atan2(y, x - c.x);
-        float dent = 0.08f * Mathf.Exp(-Mathf.Pow((th - 0.9f) / 0.25f, 2f));
-        float podEdge = 0.55f - dent;
-        float pod = podEdge - r;
-        // Engine bell: widens toward the back, bent slightly downward.
-        float bx = -0.35f - x;                                   // 0 at the throat, grows backward
-        float by = y + 0.08f * Mathf.Clamp01(bx / 0.5f);         // bent
-        float bellHalf = 0.16f + 0.3f * Mathf.Clamp01(bx / 0.5f);
-        float bell = Mathf.Min(Mathf.Min(bellHalf - Mathf.Abs(by), bx + 0.2f), 0.5f - bx);
-        float inside = Mathf.Max(pod, bell);
-        float a = AA(inside, 0.02f);
-
-        float v;
-        if (pod >= bell)
-        {
-            v = 0.55f + 0.35f * Mathf.Clamp01(1f - r / podEdge);
-            if (pod < 0.05f) v *= 0.55f;                                   // outline
-            float dh = Vector2.Distance(new Vector2(x, y), new Vector2(0f, 0.22f));
-            v += 0.25f * Mathf.Pow(Mathf.Clamp01(1f - dh / 0.3f), 2f);     // highlight
-            // Crack: a jagged line across the hull.
-            float crackY = -0.05f + 0.12f * Mathf.Sin(x * 14f) + 0.05f * Mathf.Sin(x * 31f);
-            if (Mathf.Abs(y - crackY) < 0.025f && x > -0.25f && x < 0.5f) v *= 0.35f;
-            // Rivets.
-            for (int i = 0; i < 4; i++)
-            {
-                float ra = i * 1.57f + 0.4f;
-                Vector2 rp = c + new Vector2(Mathf.Cos(ra), Mathf.Sin(ra)) * 0.4f;
-                if (Vector2.Distance(new Vector2(x, y), rp) < 0.035f) v *= 0.6f;
-            }
-        }
-        else
-        {
-            v = 0.45f + 0.2f * Mathf.Clamp01(1f - Mathf.Abs(by) / bellHalf);
-            if (bell < 0.04f) v *= 0.55f;
-            if (Mathf.Abs(bx - 0.2f) < 0.025f) v *= 0.6f;                   // bell seam
-        }
-        return Gray(v, a);
-    });
-
-    /// <summary>Large slow enemy: heavy armored ball with blunt studs and an inner plate ring.</summary>
-    public static Sprite Brute => Build("Brute", 128, 128, 128f, (x, y) =>
-    {
-        float r = Mathf.Sqrt(x * x + y * y);
-        float th = Mathf.Atan2(y, x);
-        float stud = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Mathf.Cos(th * 10f) - 0.3f) / 0.7f));
-        float edge = 0.8f + 0.15f * stud;
-        float inside = edge - r;
-        float a = AA(inside, 0.025f);
-        float v = 0.5f + 0.35f * Mathf.Clamp01(1f - r / edge);
-        if (inside < 0.05f) v *= 0.55f;                              // outline
-        if (Mathf.Abs(r - 0.55f) < 0.035f) v *= 0.6f;                // plate seam
-        float plate = Mathf.Abs(Mathf.Sin(th * 3f));
-        if (r < 0.52f && r > 0.3f && plate < 0.08f) v *= 0.65f;      // plate dividers
-        float dh = Vector2.Distance(new Vector2(x, y), new Vector2(-0.3f, 0.35f));
-        v += 0.3f * Mathf.Pow(Mathf.Clamp01(1f - dh / 0.35f), 2f);
-        return Gray(v, a);
-    });
-
-    /// <summary>Homing missile pointing toward +x: capsule body, pointed nose, rear fins.</summary>
-    public static Sprite Missile => Build("Missile", 128, 128, 128f, (x, y) =>
-    {
-        const float o = 0.5f / 128f;
-        float cover = 0f;
-        for (int i = 0; i < 4; i++)
-        {
-            float sx = x + ((i & 1) == 0 ? -o : o);
-            float sy = Mathf.Abs(y + ((i & 2) == 0 ? -o : o));
-            bool body = sx > -0.6f && sx < 0.5f && sy < 0.17f;
-            bool nose = sx >= 0.5f && sx < 0.92f && sy < 0.17f * (0.92f - sx) / 0.42f;
-            bool fin = sx > -0.78f && sx < -0.3f && sy < 0.17f + (-0.3f - sx) * 0.75f;
-            if (body || nose || fin) cover += 0.25f;
-        }
-        float ay = Mathf.Abs(y);
-        float v = 0.65f + 0.35f * Mathf.Clamp01(1f - ay / 0.17f);
-        if (y > 0.04f && y < 0.1f && x > -0.5f && x < 0.6f) v += 0.25f;   // highlight stripe
-        if (Mathf.Abs(x - 0.3f) < 0.03f && ay < 0.17f) v *= 0.6f;         // warhead seam
-        if (x < -0.3f && ay > 0.17f) v *= 0.75f;                          // darker fins
-        return Gray(v, cover);
     });
 
     /// <summary>
@@ -850,40 +749,6 @@ public static class ProcSprites
         return Gray(v, a);
     });
 
-    /// <summary>Heart shape, shaded. 1 world unit across.</summary>
-    public static Sprite Heart => Build("Heart", 128, 128, 128f, (x, y) =>
-    {
-        // 4x supersampled implicit heart: (x^2 + y^2 - 1)^3 - x^2 y^3 <= 0
-        const float o = 0.5f / 128f;
-        float cover = 0f;
-        for (int i = 0; i < 4; i++)
-        {
-            float sx = x + ((i & 1) == 0 ? -o : o);
-            float sy = y + ((i & 2) == 0 ? -o : o);
-            float px = sx * 1.2f, py = sy * 1.2f + 0.15f;
-            float q = px * px + py * py - 1f;
-            if (q * q * q - px * px * py * py * py <= 0f) cover += 0.25f;
-        }
-        float dh = Vector2.Distance(new Vector2(x, y), new Vector2(-0.35f, 0.3f));
-        float v = 0.75f + 0.25f * (1f - Mathf.Clamp01((y + 0.8f) / 1.6f) * 0.5f);
-        v += 0.5f * Mathf.Pow(Mathf.Clamp01(1f - dh / 0.3f), 2f);
-        return Gray(v, cover);
-    });
-
-    /// <summary>Coin: disc with a raised rim and an engraved inner ring. 1 world unit across.</summary>
-    public static Sprite Coin => Build("Coin", 128, 128, 128f, (x, y) =>
-    {
-        float r = Mathf.Sqrt(x * x + y * y);
-        float a = AA(0.95f - r, 0.03f);
-        float v = r > 0.76f ? 0.95f : 0.8f;                       // rim brighter than face
-        if (Mathf.Abs(r - 0.76f) < 0.04f) v = 0.55f;               // rim edge
-        if (Mathf.Abs(r - 0.45f) < 0.05f) v = 0.6f;                // engraved ring
-        if (Mathf.Abs(x) < 0.07f && Mathf.Abs(y) < 0.3f) v = 0.6f; // engraved bar
-        float dh = Vector2.Distance(new Vector2(x, y), new Vector2(-0.4f, 0.45f));
-        v += 0.35f * Mathf.Pow(Mathf.Clamp01(1f - dh / 0.35f), 2f);
-        return Gray(v, a);
-    });
-
     // Signed distance to a 5-pointed star (negative inside). After Inigo Quilez.
     static float SdStar5(Vector2 p, float r, float rf)
     {
@@ -901,13 +766,6 @@ public static class ProcSprites
 
     /// <summary>Plain white square, 1 world unit.</summary>
     public static Sprite Pixel => Build("Pixel", 4, 4, 4f, (x, y) => Color.white);
-
-    /// <summary>Gradient strip: opaque at the left edge (x=-1), fading to the right.</summary>
-    public static Sprite EdgeGlow => Build("EdgeGlow", 64, 64, 64f, (x, y) =>
-    {
-        float a = Mathf.Pow((1f - x) * 0.5f, 2.5f) * (1f - Mathf.Pow(Mathf.Abs(y), 6f));
-        return new Color(1, 1, 1, a);
-    });
 
     /// <summary>Grid tile with lines on its border, 1 world unit.</summary>
     public static Sprite GridTile => Build("GridTile", 64, 64, 64f, (x, y) =>

@@ -9,12 +9,13 @@ using UnityEngine.InputSystem;
 /// Thruster: press on it and drag (like a joystick), or use WASD / arrow keys, to
 /// fly. It has momentum and drifts to a stop. Enemies that reach the thruster cost a life.
 ///
-/// Balls: added by Orb pickups and arranged in shells like electrons (2, then 8).
-/// Each ball is a point mass on a rope under gravity. A rotating hub drives the
-/// balls around automatically, but only through a taut rope, so a ball that gets
-/// too slow (or is jerked by the thruster) goes slack and falls inward, then snaps
-/// taut again. Balls in the same shell spread out evenly. A ball blocks one enemy:
-/// both are destroyed.
+/// Balls (electrons): added by Orb pickups and arranged in shells like electrons (2, then 8).
+/// Each always sits exactly on its shell's orbit; a rotating hub drives them round it, and only
+/// their motion along the orbit is kept (a hard outward tug flashes and snaps). Balls in the same
+/// shell spread out evenly and never overlap; they're solid against dust and solid enemies too
+/// (PendulumController.Physics). A ball takes an enemy's hit: both lose a hit point.
+///
+/// The class is split over PendulumController.*.cs by subject (input, physics, visuals...).
 ///
 /// Runs after GameManager (execution order) so screen-anchored visuals don't lag
 /// behind the camera.
@@ -178,15 +179,12 @@ public partial class PendulumController : MonoBehaviour
     public float BallRadius => BallWorldSize * 0.45f;
     /// <summary>Ball diameter including the Bigger Balls upgrade.</summary>
     float BallWorldSize => ballSize * ballScale;
-    public bool IsBoosting => boostTimer > 0f;
     public bool CanBeHit => alive && !ShakingApart && invulTimer <= 0f;
     public bool IsAlive => alive;
-    public bool IsMeltingDown => meltingDown;
     /// <summary>Second Wind is building up (the core almost blows apart, then releases a wave).</summary>
     public bool SecondWinding => secondWinding;
     /// <summary>Meltdown or Second Wind: the core is shaking apart and nothing can touch it.</summary>
     bool ShakingApart => meltingDown || secondWinding;
-    public bool IsDragging => dragSource != DragSource.None;
     public int BallCount => balls.Count;
     public int ShellTotal => shellCapacities.Length;
     public int ShellCapacity(int s) => s >= 0 && s < shellCapacities.Length ? shellCapacities[s] : 0;
@@ -201,16 +199,6 @@ public partial class PendulumController : MonoBehaviour
     /// <summary>Every electron the atom has: orbiting, as emitters, and thrown out.</summary>
     public int ElectronTotal => balls.Count + heldOut;   // emitters are electrons too
 
-    /// <summary>How far the electrons reach from the core: the outermost occupied energy level (plus an electron).</summary>
-    public float ElectronCloudRadius
-    {
-        get
-        {
-            int top = -1;
-            foreach (var b in balls) top = Mathf.Max(top, b.shell);
-            return top < 0 ? coreRadius + BallRadius : ShellLength(top) + BallRadius;
-        }
-    }
     /// <summary>The element the atom is right now: its electron count, emitters included (0 = bare hydrogen ion).</summary>
     public int AtomicNumber => ElectronTotal;
     /// <summary>Extra pickup reach from Pickup Range upgrades (world units).</summary>
@@ -266,11 +254,7 @@ public partial class PendulumController : MonoBehaviour
     float pulseTimer;
     SpriteRenderer podBody, podGlow, grabHint, flame, flameCore, headingArrow, headingGlow;
     SpriteRenderer[] shellRings = new SpriteRenderer[0];
-    int[] baseShellCaps;
-    float[] baseShellLengths;
 
-    public int[] BaseShellCapacities => baseShellCaps;
-    public float[] BaseShellLengths => baseShellLengths;
     Material trailMaterial;
     bool ownsTrailMaterial;   // made here (not the pod sprite's own), so destroyed here
     float thrusterEmit;
@@ -300,8 +284,6 @@ public partial class PendulumController : MonoBehaviour
         baseCounterThrust = counterThrust;
         baseTurnAuthority = turnAuthority;
         baseBallHits = ballMaxHits;
-        baseShellCaps = (int[])shellCapacities.Clone();
-        baseShellLengths = (float[])shellLengths.Clone();
         transform.rotation = Quaternion.identity;
         transform.localScale = Vector3.one;
         BuildVisuals();

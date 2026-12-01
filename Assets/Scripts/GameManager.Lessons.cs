@@ -160,7 +160,7 @@ public partial class GameManager
         Time.timeScale = 0f;
     }
 
-    /// <summary>Closes the lesson (key press here, or the button in GameUI); the next queued one follows.</summary>
+    /// <summary>Closes the lesson (a click, in GameUI); the next queued one follows.</summary>
     public void EndTeaching()
     {
         if (!teaching || teachTime < TeachMinTime) return;

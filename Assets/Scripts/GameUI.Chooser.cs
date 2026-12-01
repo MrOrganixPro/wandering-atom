@@ -13,7 +13,7 @@ using UnityEngine.UIElements;
 /// swell past the screen, and it fades to the game.
 ///
 /// From the title it arrives with the title pushed aside, the logo's ATOM flying into the heading
-/// (GameUI.Title). Keys: left / right (A / D) to pick, Space / Enter to start, Esc to go back.
+/// (GameUI.Title). Mouse / touch only: click an atom to pick it, START to begin, BACK to go back.
 /// </summary>
 public partial class GameUI
 {
