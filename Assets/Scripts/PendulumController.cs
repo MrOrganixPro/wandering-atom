@@ -158,6 +158,7 @@ public class PendulumController : MonoBehaviour
         // orbit, never through them. 'blocked' marks one pressed against something this step.
         public bool blocked;
         public SpriteRenderer armor;
+        public bool linksSized;    // the bond strand's links have their (fixed) sizes
         public Skin3D skin;        // the 3D electron (b.body drives it)
         public Vector2 pos, vel;
         public bool taut = true;
@@ -490,6 +491,8 @@ public class PendulumController : MonoBehaviour
 
     const int MaxNucleons = 150;
     readonly List<SpriteRenderer> nucleons = new List<SpriteRenderer>();
+    readonly List<float> nucleonScale = new List<float>();   // what each was last given (NaN: nothing yet)
+    readonly List<Color> nucleonColor = new List<Color>();
     float nucleusShown = 1f;   // eased nucleon count (fractional while it grows or shrinks)
     float nucleusRadius = 0.3f;
 
@@ -520,6 +523,8 @@ public class PendulumController : MonoBehaviour
     {
         var sr = NewSprite("Nucleon" + i, podBody.transform, ProcSprites.Ball, Color.clear, 5, 1f);
         nucleons.Add(sr);
+        nucleonScale.Add(float.NaN);
+        nucleonColor.Add(new Color(float.NaN, 0f, 0f, 0f));
         return sr;
     }
 
@@ -569,11 +574,13 @@ public class PendulumController : MonoBehaviour
             float dome = Mathf.Sqrt(Mathf.Max(0f, R * R - rr * rr));
             sr.transform.localPosition = new Vector3(p.x * unit, p.y * unit, -dome * 0.85f * unit);
             float pop = grow < 1f ? grow * (1f + 0.5f * Mathf.Sin(grow * Mathf.PI)) : 1f;
-            sr.transform.localScale = Vector3.one * d * unit * pop;
+            Vector3 scale = Vector3.one * d * unit * pop;
+            if (!scale.x.Equals(nucleonScale[i])) { sr.transform.localScale = scale; nucleonScale[i] = scale.x; }
 
             bool proton = Mathf.Repeat(i * 0.618034f, 1f) < 0.5f;         // H = 1 proton, He = 2 + 2, ...
             Color c = proton ? protonColor : neutronColor;
-            sr.color = new Color(Mathf.Clamp01(c.r * kr), Mathf.Clamp01(c.g * kg), Mathf.Clamp01(c.b * kb), tint.a);
+            var color = new Color(Mathf.Clamp01(c.r * kr), Mathf.Clamp01(c.g * kg), Mathf.Clamp01(c.b * kb), tint.a);
+            if (!color.Equals(nucleonColor[i])) { sr.color = color; nucleonColor[i] = color; }
         }
         nucleusRadius = R;
         if (!ShakingApart) podGlow.transform.localScale = Vector3.one * 1.3f * (R / nucleusBaseRadius) * 0.9f;
@@ -955,7 +962,7 @@ public class PendulumController : MonoBehaviour
             if (n == 0) continue;
             if (n == 1) { shellScratch[0].spacing = 0f; continue; }
 
-            shellScratch.Sort((x, y) => Angle(x, pivot, dir).CompareTo(Angle(y, pivot, dir)));
+            SortShellByAngle(pivot, dir);
             float L = ShellLength(s);
             for (int i = 0; i < n; i++)
             {
@@ -967,6 +974,19 @@ public class PendulumController : MonoBehaviour
                 shellScratch[i].spacing = spacingStrength * (ahead - behind) * L;
             }
         }
+    }
+
+    // The shell sort's comparer (made once) and the pivot / spin it measures angles from.
+    Vector2 sortPivot;
+    float sortDir;
+    System.Comparison<Ball> byAngle;
+
+    void SortShellByAngle(Vector2 pivot, float dir)
+    {
+        sortPivot = pivot;
+        sortDir = dir;
+        byAngle ??= (x, y) => Angle(x, sortPivot, sortDir).CompareTo(Angle(y, sortPivot, sortDir));
+        shellScratch.Sort(byAngle);
     }
 
     static float Angle(Ball b, Vector2 pivot, float dir)
@@ -998,8 +1018,9 @@ public class PendulumController : MonoBehaviour
             Transform lt = b.links[i].transform;
             lt.position = pivot + p;
             lt.rotation = Quaternion.Euler(0f, 0f, ang);
-            lt.localScale = Vector3.one * (i % 2 == 1 ? 0.13f : 0.08f);   // dotted field strand
+            if (!b.linksSized) lt.localScale = Vector3.one * (i % 2 == 1 ? 0.13f : 0.08f);   // dotted field strand
         }
+        b.linksSized = true;
     }
 
     // ---------------------------------------------------------------- visuals
@@ -1106,9 +1127,10 @@ public class PendulumController : MonoBehaviour
             // Bond to the core: a faint dotted strand in the shell's color that shimmers along its length.
             Color bond = Color.Lerp(c, Color.white, b.snapFlash * 0.7f);
             float baseA = (b.taut ? 0.4f : 0.2f) + 0.5f * b.snapFlash;
+            float now = Time.time;
             for (int i = 0; i < b.links.Length; i++)
             {
-                float shimmer = 0.6f + 0.4f * Mathf.Sin(Time.time * 6f - i * 0.9f);
+                float shimmer = 0.6f + 0.4f * Mathf.Sin(now * 6f - i * 0.9f);
                 b.links[i].color = new Color(bond.r, bond.g, bond.b, baseA * shimmer);
             }
 
@@ -1225,7 +1247,7 @@ public class PendulumController : MonoBehaviour
             }
             else
             {
-                shellScratch.Sort((x, y) => Angle(x, pivot, dir).CompareTo(Angle(y, pivot, dir)));
+                SortShellByAngle(pivot, dir);
                 float bestGap = -1f;
                 angle = 0f;
                 for (int i = 0; i < shellScratch.Count; i++)
@@ -1323,8 +1345,20 @@ public class PendulumController : MonoBehaviour
     /// same orbit don't overlap each other either: they bunch up behind a blocked one. (Positrons
     /// annihilate and gamma rays pierce, so they aren't solid; a black hole's core crushes.)
     /// </summary>
+    // The solid things an electron can't pass through, gathered once per solve (nothing in a solve
+    // moves them), in the same order the lists hold them: dust grains, then solid enemies.
+    readonly List<Vector2> obstacleAt = new List<Vector2>();
+    readonly List<float> obstacleRadius = new List<float>();
+
     void SolveContacts(Vector2 pivot)
     {
+        obstacleAt.Clear();
+        obstacleRadius.Clear();
+        foreach (var h in Hazard.All)
+            if (h != null && h.Type == HazardType.Asteroid) { obstacleAt.Add(h.transform.position); obstacleRadius.Add(h.radius); }
+        foreach (var e in EnemyMover.All)
+            if (e != null && !e.IsDead && SolidToElectrons(e.Type)) { obstacleAt.Add(e.Position); obstacleRadius.Add(e.radius); }
+
         foreach (var b in balls)
         {
             b.blocked = false;
@@ -1339,10 +1373,7 @@ public class PendulumController : MonoBehaviour
     void PushOutOfObstacles(Ball b, Vector2 pivot)
     {
         float L = ShellLength(b.shell);
-        foreach (var h in Hazard.All)
-            if (h != null && h.Type == HazardType.Asteroid) PushOutAlongOrbit(b, pivot, L, h.transform.position, h.radius);
-        foreach (var e in EnemyMover.All)
-            if (e != null && !e.IsDead && SolidToElectrons(e.Type)) PushOutAlongOrbit(b, pivot, L, e.Position, e.radius);
+        for (int i = 0; i < obstacleAt.Count; i++) PushOutAlongOrbit(b, pivot, L, obstacleAt[i], obstacleRadius[i]);
     }
 
     /// <summary>If the electron overlaps the circle (c, radius), moves it along its orbit to where it just touches.</summary>

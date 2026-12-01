@@ -259,13 +259,13 @@ public partial class GameManager
     void UpdateTraits(float dt)
     {
         if (pendulum == null) return;
+        ElementTrait trait = Trait;
         // Alkali: the throwable electron stands out (none while it's away).
-        pendulum.AlkaliHighlight = IsAlkali && !AlkaliShot.Out ? AlkaliColor : (Color?)null;
+        pendulum.AlkaliHighlight = trait == ElementTrait.Alkali && !AlkaliShot.Out ? AlkaliColor : (Color?)null;
         // Lab Electronegativity: while the halogen's power is on, every electron holds on once more.
         // (Read from the electron count, not the game state, so pausing can't renew a spent bond.)
-        pendulum.HalogenBonds = Trait == ElementTrait.Halogen && Lab.Has(LabPerk.HalogenElectronegativity);
+        pendulum.HalogenBonds = trait == ElementTrait.Halogen && Lab.Has(LabPerk.HalogenElectronegativity);
         // The first time ever a halogen / alkali metal power comes on, the game explains it.
-        ElementTrait trait = Trait;
         if (trait != lastTrait)
         {
             if (trait == ElementTrait.Halogen) Teach(LessonKind.Halogen, HalogenLessonKey);

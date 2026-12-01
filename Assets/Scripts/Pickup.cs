@@ -156,10 +156,12 @@ public class Pickup : MonoBehaviour
         float f = 0.65f + 0.35f * Mathf.PerlinNoise(age * 2.4f, 3.7f);
         if (body != null)
         {
-            var sr = body.GetComponent<SpriteRenderer>();
-            if (sr != null) sr.color = new Color(color.r, color.g, color.b, f);
+            if (bodyRenderer == null) bodyRenderer = body.GetComponent<SpriteRenderer>();
+            if (bodyRenderer != null) bodyRenderer.color = new Color(color.r, color.g, color.b, f);
         }
     }
+
+    SpriteRenderer bodyRenderer;   // the body's renderer (the neutrino's flicker), found once
 
     // A quantum just unlocked by filling an energy level: rings pulse out of it for a while.
     SpriteRenderer[] newRings;
@@ -447,14 +449,32 @@ public static class QuantaOrbit
         alpha = Mathf.Pow(1f - k, 1.6f);
     }
 
+    // TrailShape for dots 1..count of a tail, kept per tail length (LayTrail runs for every comet, every frame).
+    static readonly System.Collections.Generic.Dictionary<int, float[]> shapes = new System.Collections.Generic.Dictionary<int, float[]>();
+
+    static float[] Shapes(int count)
+    {
+        if (shapes.TryGetValue(count, out var t)) return t;
+        t = new float[2 * count];
+        for (int j = 0; j < count; j++)
+        {
+            TrailShape(j + 1, count, out float size, out float alpha);
+            t[2 * j] = size;
+            t[2 * j + 1] = alpha;
+        }
+        shapes[count] = t;
+        return t;
+    }
+
     /// <summary>Places a world-space comet tail (sprites under the same parent as the head).</summary>
     public static void LayTrail(SpriteRenderer[] dots, int orbit, float th, float speed, float a, float b, float headSize, Color color)
     {
         float span = TrailSpan(speed);
+        float[] shape = Shapes(dots.Length);
         for (int j = 0; j < dots.Length; j++)
         {
             int n = j + 1;
-            TrailShape(n, dots.Length, out float size, out float alpha);
+            float size = shape[2 * j], alpha = shape[2 * j + 1];
             dots[j].transform.localPosition = Point(orbit, th - span * n / dots.Length, a, b);
             dots[j].transform.localScale = Vector3.one * headSize * (0.35f + 0.65f * size);
             Color c = Color.Lerp(Color.Lerp(color, Color.white, 0.5f), color, n / (float)dots.Length);

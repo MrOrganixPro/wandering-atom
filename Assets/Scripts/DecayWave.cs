@@ -90,6 +90,8 @@ public class DecayWave : MonoBehaviour
         }
     }
 
+    readonly Vector3[] arc = new Vector3[Segments + 1];
+
     void Draw(float alpha)
     {
         float baseAngle = Mathf.Atan2(dir.y, dir.x);
@@ -97,10 +99,10 @@ public class DecayWave : MonoBehaviour
         for (int i = 0; i <= Segments; i++)
         {
             float a = baseAngle - half + 2f * half * i / Segments;
-            Vector3 p = origin + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * dist;
-            line.SetPosition(i, p);
-            glow.SetPosition(i, p);
+            arc[i] = origin + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * dist;
         }
+        line.SetPositions(arc);
+        glow.SetPositions(arc);
         Color lc = Color.Lerp(color, Color.white, 0.5f);
         line.startColor = line.endColor = new Color(lc.r, lc.g, lc.b, alpha);
         glow.startColor = glow.endColor = new Color(color.r, color.g, color.b, 0.3f * alpha);

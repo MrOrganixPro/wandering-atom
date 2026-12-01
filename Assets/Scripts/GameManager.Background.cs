@@ -40,6 +40,26 @@ public partial class GameManager
         public Vector2 offset;          // every other layer is shifted half a cell (body-centered)
         public int nx, ny;
         public SpriteRenderer[] cloud, core, bondX, bondY;
+        // Kept between frames: the sprites' transforms, each cell's site and rhythm (they only change
+        // when the grid snaps a cell over), and what the fixed looks were last set from.
+        public Transform[] cloudT, coreT, bondXT, bondYT;
+        public Vector3[] site;
+        public float[] phase;
+        public bool placed;
+        public float lastX0, lastY0, lastSpacing, lastBondW, lastOpacity;
+    }
+
+    static void CacheLayer(LatticeLayer L)
+    {
+        int n = L.nx * L.ny;
+        L.cloudT = new Transform[n]; L.coreT = new Transform[n]; L.bondXT = new Transform[n]; L.bondYT = new Transform[n];
+        for (int i = 0; i < n; i++)
+        {
+            L.cloudT[i] = L.cloud[i].transform; L.coreT[i] = L.core[i].transform;
+            L.bondXT[i] = L.bondX[i].transform; L.bondYT[i] = L.bondY[i].transform;
+        }
+        L.site = new Vector3[n];
+        L.phase = new float[n];
     }
     LatticeLayer[] lattice;
 
@@ -199,32 +219,48 @@ public partial class GameManager
             float y0 = (Mathf.Floor(c.y / s) - L.ny / 2) * s + L.offset.y;
             float k = (camDistance + L.z) / Mathf.Max(0.01f, camDistance);   // how much farther than the plane
             float bondW = 0.035f * k;                                        // bonds look equally thin at every depth
+            if (L.coreT == null) CacheLayer(L);
+            // Only the atoms' jiggle and the clouds' breathing change every frame. The sites, their
+            // rhythm and the bonds' places change when the grid snaps a cell over; the cores' and
+            // bonds' colors and the bonds' size only with the settings they come from.
+            bool moved = !L.placed || x0 != L.lastX0 || y0 != L.lastY0 || s != L.lastSpacing;
+            bool restyle = !L.placed || s != L.lastSpacing || bondW != L.lastBondW || backgroundOpacity != L.lastOpacity;
+            Color coreColor = WithA(LatticeCore, 0.55f * L.fade * backgroundOpacity);
+            Color bondColor = WithA(LatticeBond, 0.07f * L.fade * backgroundOpacity);
             for (int j = 0; j < L.ny; j++)
                 for (int i = 0; i < L.nx; i++)
                 {
                     int n = j * L.nx + i;
-                    var p = new Vector3(x0 + i * s, y0 + j * s, L.z);
-                    // World-fixed cell index, so each atom keeps its own rhythm as the grid scrolls.
-                    int cx = Mathf.RoundToInt((p.x - L.offset.x) / s), cy = Mathf.RoundToInt((p.y - L.offset.y) / s);
-                    float ph = (cx * 12.9898f + cy * 78.233f) % 100f;
+                    if (moved)
+                    {
+                        var p = new Vector3(x0 + i * s, y0 + j * s, L.z);
+                        // World-fixed cell index, so each atom keeps its own rhythm as the grid scrolls.
+                        int cx = Mathf.RoundToInt((p.x - L.offset.x) / s), cy = Mathf.RoundToInt((p.y - L.offset.y) / s);
+                        L.site[n] = p;
+                        L.phase[n] = (cx * 12.9898f + cy * 78.233f) % 100f;
+                        // Bonds to the neighbors on the right and above.
+                        L.bondXT[n].position = p + new Vector3(s * 0.5f, 0f, 0f);
+                        L.bondYT[n].position = p + new Vector3(0f, s * 0.5f, 0f);
+                    }
+                    Vector3 site = L.site[n];
+                    float ph = L.phase[n];
                     // Thermal motion: each atom jiggles a little about its site.
                     Vector3 jig = new Vector3(Mathf.Sin(t * 1.7f + ph), Mathf.Cos(t * 1.3f + ph * 1.3f), 0f) * 0.12f;
-                    L.core[n].transform.position = p + jig;
-                    L.cloud[n].transform.position = p + jig * 0.6f;
+                    L.coreT[n].position = site + jig;
+                    L.cloudT[n].position = site + jig * 0.6f;
                     float breathe = 0.85f + 0.15f * Mathf.Sin(t * 0.9f + ph);
                     L.cloud[n].color = WithA(LatticeCloud, 0.085f * L.fade * breathe * backgroundOpacity);
-                    L.core[n].color = WithA(LatticeCore, 0.55f * L.fade * backgroundOpacity);
-
-                    // Bonds to the neighbors on the right and above.
-                    var bx = L.bondX[n].transform;
-                    bx.position = p + new Vector3(s * 0.5f, 0f, 0f);
-                    bx.localScale = new Vector3(s - 1.2f, bondW, 1f);
-                    L.bondX[n].color = WithA(LatticeBond, 0.07f * L.fade * backgroundOpacity);
-                    var by = L.bondY[n].transform;
-                    by.position = p + new Vector3(0f, s * 0.5f, 0f);
-                    by.localScale = new Vector3(bondW, s - 1.2f, 1f);
-                    L.bondY[n].color = WithA(LatticeBond, 0.07f * L.fade * backgroundOpacity);
+                    if (restyle)
+                    {
+                        L.core[n].color = coreColor;
+                        L.bondXT[n].localScale = new Vector3(s - 1.2f, bondW, 1f);
+                        L.bondX[n].color = bondColor;
+                        L.bondYT[n].localScale = new Vector3(bondW, s - 1.2f, 1f);
+                        L.bondY[n].color = bondColor;
+                    }
                 }
+            L.placed = true;
+            L.lastX0 = x0; L.lastY0 = y0; L.lastSpacing = s; L.lastBondW = bondW; L.lastOpacity = backgroundOpacity;
         }
     }
 

@@ -26,6 +26,15 @@ public class Skin3D : MonoBehaviour
     Vector3 tumbleAxis;
     float tumbleSpeed, tumblePhase;
 
+    // What was last written to the renderers (a write that changes nothing is skipped: there are
+    // a hundred or more of these, every frame). Compared exactly, so nothing drawn can differ.
+    int forcedOff = -1, rendered = -1, lastOrder = int.MinValue;
+    bool restingRotation;              // rotation already set to identity for a body that doesn't tumble
+    Material lastMaterial;
+    Texture lastTex;
+    Color lastBase, lastEmission;
+    bool blockSet;
+
     static MaterialPropertyBlock mpb;
     static Material opaque, faded;
     static readonly int BaseMap = Shader.PropertyToID("_BaseMap"), BaseColor = Shader.PropertyToID("_BaseColor"),
@@ -74,36 +83,44 @@ public class Skin3D : MonoBehaviour
             shown = src.sprite;
             has = ProcMeshes.TryGet(shown, out info);
             mf.sharedMesh = has ? info.mesh : null;
+            restingRotation = false;
         }
-        src.forceRenderingOff = has;
+        if (forcedOff != (has ? 1 : 0)) { src.forceRenderingOff = has; forcedOff = has ? 1 : 0; }
         Color c = src.color;
         bool visible = has && src.enabled && c.a > 0.003f;
-        mr.enabled = visible;
+        if (rendered != (visible ? 1 : 0)) { mr.enabled = visible; rendered = visible ? 1 : 0; }
         if (!visible) return;
 
         // Same footprint as the sprite; as deep as it is wide (sprite scales leave z at 1).
         Vector3 ls = transform.lossyScale;
         float wide = (Mathf.Abs(ls.x) + Mathf.Abs(ls.y)) * 0.5f;
         body.localScale = new Vector3(src.flipX ? -1f : 1f, src.flipY ? -1f : 1f, Mathf.Abs(ls.z) > 1e-5f ? wide / Mathf.Abs(ls.z) : 1f);
-        body.localRotation = info.tumble
-            ? Quaternion.AngleAxis(tumblePhase + tumbleSpeed * Time.time, tumbleAxis)
-            : Quaternion.identity;
+        if (info.tumble) body.localRotation = Quaternion.AngleAxis(tumblePhase + tumbleSpeed * Time.time, tumbleAxis);
+        else if (!restingRotation) { body.localRotation = Quaternion.identity; restingRotation = true; }
         Vector3 p = transform.position;
         body.position = depth != 0f ? View25D.AtDepth(p, p.z + depth) : p;
 
         EnsureMaterials();
-        mr.sharedMaterial = c.a >= 0.99f ? opaque : faded;
-        mr.sortingOrder = src.sortingOrder;
-        mpb ??= new MaterialPropertyBlock();
-        mr.GetPropertyBlock(mpb);
+        Material mat = c.a >= 0.99f ? opaque : faded;
+        if (mat != lastMaterial) { mr.sharedMaterial = mat; lastMaterial = mat; }
+        int order = src.sortingOrder;
+        if (order != lastOrder) { mr.sortingOrder = order; lastOrder = order; }
         Texture tex = info.tex != null ? info.tex : info.textured && shown != null ? shown.texture : Texture2D.whiteTexture;
-        mpb.SetTexture(BaseMap, tex);
-        mpb.SetTexture(EmissionMap, tex);
         float g = info.glow * glowScale;
         if (info.ownColors) c = OwnColorsTint(c, ref g);
-        mpb.SetColor(BaseColor, c);
-        mpb.SetColor(EmissionColor, new Color(c.r * g, c.g * g, c.b * g, 1f));
-        mr.SetPropertyBlock(mpb);
+        var emission = new Color(c.r * g, c.g * g, c.b * g, 1f);
+        // The block only ever holds these four values, so it's rebuilt from scratch, and only when one changed.
+        if (!blockSet || tex != lastTex || !c.Equals(lastBase) || !emission.Equals(lastEmission))
+        {
+            mpb ??= new MaterialPropertyBlock();
+            mpb.Clear();
+            mpb.SetTexture(BaseMap, tex);
+            mpb.SetTexture(EmissionMap, tex);
+            mpb.SetColor(BaseColor, c);
+            mpb.SetColor(EmissionColor, emission);
+            mr.SetPropertyBlock(mpb);
+            lastTex = tex; lastBase = c; lastEmission = emission; blockSet = true;
+        }
     }
 
     Color restTint;
