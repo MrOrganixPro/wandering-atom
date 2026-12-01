@@ -50,6 +50,14 @@ public static class View25D
     static int extentsFrame = -1;
     static Vector2 extentsCenter, extents;
 
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay()
+    {
+        Cam = null;
+        extentsFrame = -1;
+    }
+
     /// <summary>
     /// Half the visible play plane round 'center': the farthest of the four screen corners from
     /// it on each axis (cached for the frame).

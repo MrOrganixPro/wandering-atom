@@ -379,7 +379,7 @@ public class ZapBolt : MonoBehaviour
     public static void Spawn(List<Vector2> points, Color color)
     {
         if (points == null || points.Count < 2) return;
-        if (material == null) material = new Material(Shader.Find("Sprites/Default"));
+        material = RuntimeMaterials.SpritesDefault;
         var go = new GameObject("ZapBolt");
         var z = go.AddComponent<ZapBolt>();
         z.points = new List<Vector2>(points);
@@ -473,7 +473,7 @@ public class AlkaliShot : MonoBehaviour
         trail.time = 0.18f;
         trail.widthMultiplier = 0.28f;
         trail.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
-        if (trailMaterial == null) trailMaterial = new Material(Shader.Find("Sprites/Default"));
+        trailMaterial = RuntimeMaterials.SpritesDefault;
         trail.sharedMaterial = trailMaterial;
         trail.startColor = new Color(c.r, c.g, c.b, 0.8f);
         trail.endColor = new Color(c.r, c.g, c.b, 0f);

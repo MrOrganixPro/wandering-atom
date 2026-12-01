@@ -177,6 +177,8 @@ public static class PendulumDevTools
         PlayerPrefs.DeleteAll();
         PlayerPrefs.Save();
         Codex.ClearCache();
+        Lab.ClearCache();
+        Loc.ClearCache();
         Debug.Log("Pendulum dev: all save data wiped.");
     }
 }

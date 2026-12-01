@@ -17,6 +17,10 @@ public class ParticleBursts : MonoBehaviour
     }
 
     static ParticleBursts inst;
+
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay() => inst = null;
     readonly List<P> active = new List<P>();
     readonly Stack<P> pool = new Stack<P>();
 

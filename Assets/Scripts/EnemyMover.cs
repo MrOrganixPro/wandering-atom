@@ -31,6 +31,10 @@ public class EnemyMover : MonoBehaviour
     /// <summary>Every live enemy (used by the Repel blast).</summary>
     public static readonly List<EnemyMover> All = new List<EnemyMover>();
 
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay() => All.Clear();
+
     [HideInInspector] public Vector2 moveDirection;
     [HideInInspector] public float speed;
     [HideInInspector] public float impactForce;
@@ -41,11 +45,11 @@ public class EnemyMover : MonoBehaviour
     // Missile tuning.
     [HideInInspector] public float missileTurnRate = 60f;   // deg/s, set by the spawner (grows per level)
     [HideInInspector] public float missileGiveUpAngle = 90f; // the atom got this far off its heading: it stops chasing
-    public static float MissileRelockTime = 1.2f;    // seconds without lock after a Repel blast
+    public const float MissileRelockTime = 1.2f;    // seconds without lock after a Repel blast
 
     // Flash tuning.
-    public static float FlashAimTime = 1.0f;         // tracks the player
-    public static float FlashLockTime = 0.4f;        // aim frozen, line flashes: dodge now!
+    public const float FlashAimTime = 1.0f;         // tracks the player
+    public const float FlashLockTime = 0.4f;        // aim frozen, line flashes: dodge now!
     [HideInInspector] public float flashDashSpeed = 32f;   // set by the spawner
     [HideInInspector] public int flashHits = 3;            // things (electrons / the core) it can hit before it is spent
     [HideInInspector] public bool rainStrike;              // Gamma Rain: one strike at rainTarget, then gone

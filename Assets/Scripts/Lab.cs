@@ -35,6 +35,33 @@ public static class Lab
 
     public static readonly Color DataColor = new Color(0.45f, 1f, 0.72f);
 
+    // ---- what's saved, kept in memory: read once, dropped on every write (the Lab screen and the
+    // game read these many times a frame).
+    static readonly int PerkCount = System.Enum.GetValues(typeof(LabPerk)).Length;
+    static readonly string[] LevelKeys = BuildLevelKeys();   // "Pendulum_Lab_" + the perk's name
+    static readonly int[] levels = new int[PerkCount];
+    static readonly bool[] levelKnown = new bool[PerkCount];
+    static int data, equip;
+    static bool dataKnown, equipKnown;
+
+    static string[] BuildLevelKeys()
+    {
+        var keys = new string[PerkCount];
+        foreach (LabPerk p in System.Enum.GetValues(typeof(LabPerk))) keys[(int)p] = LevelPrefix + p;
+        return keys;
+    }
+
+    /// <summary>Drops the in-memory copies (after the saved data was changed from outside, e.g. a dev wipe).</summary>
+    public static void ClearCache()
+    {
+        System.Array.Clear(levelKnown, 0, levelKnown.Length);
+        dataKnown = equipKnown = false;
+    }
+
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay() => ClearCache();
+
     // Cost of each level ("fast": the whole Lab in roughly 20 runs).
     static readonly int[][] Costs =
     {
@@ -84,8 +111,12 @@ public static class Lab
 
     public static int Data
     {
-        get => Mathf.Max(0, PlayerPrefs.GetInt(DataKey, 0));
-        private set { PlayerPrefs.SetInt(DataKey, Mathf.Max(0, value)); PlayerPrefs.Save(); }
+        get
+        {
+            if (!dataKnown) { data = Mathf.Max(0, PlayerPrefs.GetInt(DataKey, 0)); dataKnown = true; }
+            return data;
+        }
+        private set { PlayerPrefs.SetInt(DataKey, Mathf.Max(0, value)); PlayerPrefs.Save(); dataKnown = false; }
     }
 
     /// <summary>Most Research Data a single run has been worth.</summary>
@@ -139,17 +170,19 @@ public static class Lab
     /// <summary>Dev: sets a perk's level directly (no cost, no discovery check). 0 forgets it.</summary>
     public static void DevSetLevel(LabPerk p, int level)
     {
-        if (level <= 0) PlayerPrefs.DeleteKey(LevelPrefix + p);
-        else PlayerPrefs.SetInt(LevelPrefix + p, Mathf.Min(level, MaxLevel(p)));
+        if (level <= 0) PlayerPrefs.DeleteKey(LevelKeys[(int)p]);
+        else PlayerPrefs.SetInt(LevelKeys[(int)p], Mathf.Min(level, MaxLevel(p)));
         PlayerPrefs.Save();
+        levelKnown[(int)p] = false;
     }
 
     /// <summary>Dev: forgets every researched perk and the equipped Excited Atom ability (the bank stays).</summary>
     public static void DevResetResearch()
     {
-        foreach (LabPerk p in System.Enum.GetValues(typeof(LabPerk))) PlayerPrefs.DeleteKey(LevelPrefix + p);
+        foreach (LabPerk p in System.Enum.GetValues(typeof(LabPerk))) PlayerPrefs.DeleteKey(LevelKeys[(int)p]);
         PlayerPrefs.DeleteKey(EquipKey);
         PlayerPrefs.Save();
+        ClearCache();
     }
 
     public static void DevSetData(int data) => Data = data;   // saves
@@ -186,7 +219,12 @@ public static class Lab
     // ------------------------------------------------------------- perks
 
     public static int MaxLevel(LabPerk p) => Costs[(int)p].Length;
-    public static int Level(LabPerk p) => Mathf.Clamp(PlayerPrefs.GetInt(LevelPrefix + p, 0), 0, MaxLevel(p));
+    public static int Level(LabPerk p)
+    {
+        int i = (int)p;
+        if (!levelKnown[i]) { levels[i] = Mathf.Clamp(PlayerPrefs.GetInt(LevelKeys[i], 0), 0, MaxLevel(p)); levelKnown[i] = true; }
+        return levels[i];
+    }
     public static bool Maxed(LabPerk p) => Level(p) >= MaxLevel(p);
     public static int NextCost(LabPerk p) => Maxed(p) ? 0 : Costs[(int)p][Level(p)];
 
@@ -288,8 +326,9 @@ public static class Lab
         if (!CanBuy(p)) return false;
         int cost = NextCost(p);
         Data -= cost;
-        PlayerPrefs.SetInt(LevelPrefix + p, Level(p) + 1);
+        PlayerPrefs.SetInt(LevelKeys[(int)p], Level(p) + 1);
         PlayerPrefs.Save();
+        levelKnown[(int)p] = false;
         return true;
     }
 
@@ -325,7 +364,8 @@ public static class Lab
     {
         get
         {
-            var eq = (LabPerk)PlayerPrefs.GetInt(NobleEquipKey, (int)LabPerk.NobleDash);
+            if (!equipKnown) { equip = PlayerPrefs.GetInt(NobleEquipKey, (int)LabPerk.NobleDash); equipKnown = true; }
+            var eq = (LabPerk)equip;
             if ((eq == LabPerk.NobleDash || eq == LabPerk.NobleBlast) && Has(eq)) return eq;
             if (Has(LabPerk.NobleDash)) return LabPerk.NobleDash;
             if (Has(LabPerk.NobleBlast)) return LabPerk.NobleBlast;
@@ -341,6 +381,7 @@ public static class Lab
         if (!IsExcitedAbility(p) || !Has(p) || ExcitedAbility == p) return false;
         PlayerPrefs.SetInt(NobleEquipKey, (int)p);
         PlayerPrefs.Save();
+        equipKnown = false;
         return true;
     }
 

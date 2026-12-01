@@ -19,6 +19,7 @@ public partial class GameManager
     float camDistance = 19f;
     Vector2 lean, leanVel;
     Light keyLight, coreLight;
+    VolumeProfile postProfile;   // made in SetupView, freed in OnDestroy
 
     // ------------------------------------------------------------------ setup
 
@@ -66,7 +67,7 @@ public partial class GameManager
         var vol = vgo.AddComponent<Volume>();
         vol.isGlobal = true;
         vol.priority = 10f;
-        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        var profile = postProfile = ScriptableObject.CreateInstance<VolumeProfile>();
         var bloom = profile.Add<Bloom>(true);
         bloom.threshold.Override(0.85f);
         bloom.intensity.Override(0.9f);

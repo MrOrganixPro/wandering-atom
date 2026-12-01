@@ -100,6 +100,10 @@ public partial class GameUI : MonoBehaviour
 
     // Floating world-anchored texts ("ORBITALS FULL", recycling progress).
     static GameUI instance;
+
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay() => instance = null;
     VisualElement floatLayer;
     class Floater { public Label label; public Vector2 world; public float age; }
     readonly List<Floater> floaters = new List<Floater>();
@@ -193,6 +197,7 @@ public partial class GameUI : MonoBehaviour
 
     void OnDestroy()
     {
+        if (instance == this) instance = null;
         Loc.Changed -= BuildAll;
         if (docObject != null) Destroy(docObject);
         if (panelSettings != null) Destroy(panelSettings);

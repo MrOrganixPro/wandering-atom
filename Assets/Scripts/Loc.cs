@@ -14,6 +14,17 @@ public static class Loc
 
     public static event System.Action Changed;
 
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay()
+    {
+        current = -1;
+        Changed = null;   // (subscribers from a session that ended)
+    }
+
+    /// <summary>Forgets the cached language (after the saved setting was changed from outside, e.g. a dev wipe).</summary>
+    public static void ClearCache() => current = -1;
+
     public static Language Current
     {
         get

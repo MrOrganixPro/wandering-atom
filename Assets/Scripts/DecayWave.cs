@@ -36,7 +36,7 @@ public class DecayWave : MonoBehaviour
 
     LineRenderer MakeLine(string name, float width, Color c, int order)
     {
-        if (material == null) material = new Material(Shader.Find("Sprites/Default"));
+        material = RuntimeMaterials.SpritesDefault;
         var go = new GameObject(name);
         go.transform.SetParent(transform, false);
         var lr = go.AddComponent<LineRenderer>();

@@ -271,6 +271,7 @@ public class PendulumController : MonoBehaviour
     public int[] BaseShellCapacities => baseShellCaps;
     public float[] BaseShellLengths => baseShellLengths;
     Material trailMaterial;
+    bool ownsTrailMaterial;   // made here (not the pod sprite's own), so destroyed here
     float thrusterEmit;
     float baseMaxSpeed, baseThrust, baseCounterThrust, baseTurnAuthority;
     int baseBallHits;
@@ -309,6 +310,7 @@ public class PendulumController : MonoBehaviour
     {
         if (Instance == this) Instance = null;
         if (ropeRoot != null) Destroy(ropeRoot.gameObject);
+        if (ownsTrailMaterial && trailMaterial != null) Destroy(trailMaterial);
     }
 
     float ShellLength(int s)
@@ -383,6 +385,7 @@ public class PendulumController : MonoBehaviour
         headingArrow = NewSprite("HeadingArrow", pod, ProcSprites.Arrow, Color.clear, 12, 0.3f);
 
         trailMaterial = MakeTrailMaterial(podBody);
+        ownsTrailMaterial = trailMaterial != podBody.sharedMaterial;
     }
 
     static Material MakeTrailMaterial(SpriteRenderer fallback)
@@ -1880,6 +1883,10 @@ public class PendulumController : MonoBehaviour
 
     /// <summary>Input is ignored on this frame (the click that fired an ability).</summary>
     public static int SuppressInputFrame = -1;
+
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay() => SuppressInputFrame = -1;
 
     bool decayWaves;   // Lab Decay Waves: emitters fire widening arcs instead of bolts
     [Tooltip("Decay Waves: how fast a wave travels (world units per second).")]

@@ -90,16 +90,19 @@ public class Music : MonoBehaviour
     static void BuildTables()
     {
         if (sineTable != null) return;
-        sineTable = new float[TableSize + 1];
-        padTable = new float[TableSize + 1];
+        // Filled first and published after, pad before sine: the audio thread waits for sineTable.
+        var sine = new float[TableSize + 1];
+        var pad = new float[TableSize + 1];
         for (int i = 0; i <= TableSize; i++)
         {
             double x = 2.0 * System.Math.PI * i / TableSize;
-            sineTable[i] = (float)System.Math.Sin(x);
+            sine[i] = (float)System.Math.Sin(x);
             // Soft, slightly hollow tone: a few quiet harmonics on a sine.
-            padTable[i] = (float)((System.Math.Sin(x) + 0.28 * System.Math.Sin(2 * x)
-                                   + 0.12 * System.Math.Sin(3 * x) + 0.04 * System.Math.Sin(5 * x)) / 1.3);
+            pad[i] = (float)((System.Math.Sin(x) + 0.28 * System.Math.Sin(2 * x)
+                              + 0.12 * System.Math.Sin(3 * x) + 0.04 * System.Math.Sin(5 * x)) / 1.3);
         }
+        padTable = pad;
+        sineTable = sine;
     }
 
     /// <summary>Table lookup; phase in cycles, kept in [0, 1).</summary>
@@ -162,7 +165,7 @@ public class Music : MonoBehaviour
 
     System.Random rng;
     int sr = 48000;
-    bool ready;
+    volatile bool ready;   // read by the audio thread
     double time;
     int controlCounter;
     float drift = 1f, droneBreath = 1f, windAmp, windCoef = 0.05f;
@@ -206,15 +209,23 @@ public class Music : MonoBehaviour
 
         // Any playing clip makes Unity run the filter; this one is just silence.
         var src = GetComponent<AudioSource>();
-        var silence = AudioClip.Create("MusicCarrier", sr, 1, sr, false);
+        var silence = carrier = AudioClip.Create("MusicCarrier", sr, 1, sr, false);
         silence.SetData(new float[sr], 0);
         src.clip = silence;
         src.Play();
         ready = true;
     }
 
+    AudioClip carrier;
+
+    void OnDestroy()
+    {
+        if (carrier != null) Destroy(carrier);
+    }
+
     void Update()
     {
+        if (sineTable == null) BuildTables();   // (scripts recompiled mid-play wipe the static tables)
         targetGain = Mathf.Clamp01(volume);
         targetMuffled = muffled;
         targetLab = lab;
@@ -417,7 +428,7 @@ public class Music : MonoBehaviour
 
     void OnAudioFilterRead(float[] data, int channels)
     {
-        if (!ready || sineTable == null) return;   // (scripts recompiled mid-play wipe the static tables)
+        if (!ready || sineTable == null || combs == null || echoL == null) return;   // (a mid-play recompile wipes them)
         int frames = data.Length / channels;
         float dt = 1f / sr;
         double inv = 1.0 / sr;

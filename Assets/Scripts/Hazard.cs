@@ -16,6 +16,10 @@ public class Hazard : MonoBehaviour
 {
     public static readonly List<Hazard> All = new List<Hazard>();
 
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay() => All.Clear();
+
     public HazardType Type { get; private set; }
     /// <summary>Solid/crushing radius (asteroid surface, or the well's core).</summary>
     public float radius;

@@ -542,6 +542,7 @@ public partial class GameManager : MonoBehaviour
     void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        if (postProfile != null) Destroy(postProfile);
     }
 
     void Start()

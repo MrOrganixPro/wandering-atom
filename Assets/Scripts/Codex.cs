@@ -11,10 +11,30 @@ public static class Codex
     const string Prefix = "Seen_";
     static readonly Dictionary<string, bool> cache = new Dictionary<string, bool>();
 
-    public static string Upgrade(GameManager.UpgradeType u) => "upg_" + u;
-    public static string Enemy(EnemyType t) => "enemy_" + t;
-    public static string Hazard(HazardType t) => "hazard_" + t;
-    public static string Particle(PickupKind k) => "particle_" + k;
+    // The ids ("upg_Heal", "enemy_Shard"...), built once per value instead of on every call.
+    static readonly string[] UpgradeIds = Ids<GameManager.UpgradeType>("upg_");
+    static readonly string[] EnemyIds = Ids<EnemyType>("enemy_");
+    static readonly string[] HazardIds = Ids<HazardType>("hazard_");
+    static readonly string[] ParticleIds = Ids<PickupKind>("particle_");
+
+    static string[] Ids<T>(string prefix) where T : System.Enum
+    {
+        var values = (T[])System.Enum.GetValues(typeof(T));
+        int max = 0;
+        foreach (var v in values) max = Mathf.Max(max, System.Convert.ToInt32(v));
+        var ids = new string[max + 1];
+        foreach (var v in values) ids[System.Convert.ToInt32(v)] = prefix + v;
+        return ids;
+    }
+
+    public static string Upgrade(GameManager.UpgradeType u) => UpgradeIds[(int)u];
+    public static string Enemy(EnemyType t) => EnemyIds[(int)t];
+    public static string Hazard(HazardType t) => HazardIds[(int)t];
+    public static string Particle(PickupKind k) => ParticleIds[(int)k];
+
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay() => cache.Clear();
 
     public static bool Seen(string id)
     {

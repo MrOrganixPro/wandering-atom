@@ -27,6 +27,7 @@ public class TitleAtom3D : MonoBehaviour
     readonly Transform[] electrons = new Transform[3];
     readonly TrailRenderer[] trails = new TrailRenderer[3];
     readonly List<Renderer> renderers = new List<Renderer>();
+    readonly List<Object> owned = new List<Object>();   // the material and meshes made for it, freed with it
     int pinged = -10;
 
     public static TitleAtom3D Create(int pixels)
@@ -76,6 +77,7 @@ public class TitleAtom3D : MonoBehaviour
 
         ProcMeshes.TryGet(ProcSprites.Ball, out var ball);
         Material lit = Skin3D.MakeLit(false);
+        owned.Add(lit);
 
         // The nucleus: protons and neutrons packed in a ball (a Fibonacci sphere round a few at the middle).
         var pc = PendulumController.Instance;
@@ -117,7 +119,9 @@ public class TitleAtom3D : MonoBehaviour
             var plane = new GameObject("Orbit" + o).transform;
             plane.SetParent(transform, false);
             plane.localRotation = Quaternion.Euler(0f, 0f, o * 60f) * Quaternion.Euler(tilt, 0f, 0f);
-            Part("Ring", plane, Ring(OrbitA, 0.012f), lit, Vector3.zero, 1f, new Color(0.75f, 0.9f, 1f, 1f), 0.35f);
+            Mesh ring = Ring(OrbitA, 0.012f);
+            owned.Add(ring);
+            Part("Ring", plane, ring, lit, Vector3.zero, 1f, new Color(0.75f, 0.9f, 1f, 1f), 0.35f);
 
             electrons[o] = Part("Electron", plane, ball.mesh, lit, Vector3.zero, 0.3f, electron, 1.6f).transform;
             var tr = electrons[o].gameObject.AddComponent<TrailRenderer>();
@@ -125,7 +129,7 @@ public class TitleAtom3D : MonoBehaviour
             tr.minVertexDistance = 0.03f;
             tr.widthMultiplier = 0.2f;
             tr.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
-            tr.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+            tr.sharedMaterial = RuntimeMaterials.SpritesDefault;
             tr.startColor = new Color(electron.r, electron.g, electron.b, 0.6f);
             tr.endColor = new Color(electron.r, electron.g, electron.b, 0f);
             tr.shadowCastingMode = ShadowCastingMode.Off;
@@ -210,6 +214,7 @@ public class TitleAtom3D : MonoBehaviour
 
     void OnDestroy()
     {
-        if (Texture != null) Texture.Release();
+        if (Texture != null) { Texture.Release(); Destroy(Texture); }
+        foreach (var o in owned) if (o != null) Destroy(o);
     }
 }

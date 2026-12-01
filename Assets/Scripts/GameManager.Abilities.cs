@@ -250,9 +250,7 @@ public class AbilityAim : MonoBehaviour
 {
     LineRenderer path, edgeA, edgeB;
     SpriteRenderer fill, ghost, ghostRing, rangeRing;
-    static Material material;
-
-    static Material Mat => material != null ? material : (material = new Material(Shader.Find("Sprites/Default")));
+    static Material Mat => RuntimeMaterials.SpritesDefault;
 
     public static AbilityAim Create()
     {

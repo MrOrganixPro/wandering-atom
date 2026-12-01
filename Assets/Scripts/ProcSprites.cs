@@ -10,11 +10,15 @@ public static class ProcSprites
 {
     static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
 
+    /// <summary>Play mode starts without a domain reload: statics outlive a Play session (see ProcMeshes).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetForPlay() => cache.Clear();
+
     delegate Color PixelFunc(float x, float y); // x, y in [-1, 1]
 
     static Sprite Build(string key, int w, int h, float ppu, PixelFunc f)
     {
-        if (cache.TryGetValue(key, out Sprite cached) && cached != null) return cached;
+        if (cache.TryGetValue(key, out Sprite cached) && cached != null && cached.texture != null) return cached;
 
         var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
         {
